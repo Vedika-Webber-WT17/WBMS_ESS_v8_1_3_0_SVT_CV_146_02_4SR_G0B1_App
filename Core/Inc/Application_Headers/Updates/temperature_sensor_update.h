@@ -20,9 +20,9 @@ ADC counts have an LSB of approximately (5 / 3 � VREF1 / 2^23) ? (5 / 3 � 1.
 
 typedef struct
 {
-	int32_t BQ_TS1_RawData;
-	int32_t BQ_HDQ_RawData;
+	//int32_t BQ_TS1_RawData;
 	int32_t BQ_CFETOFF_RawData;
+	int32_t BQ_HDQ_RawData;
 	int32_t BQ_TS3_RawData;
 
 	int32_t Controller_TS1_RawData;
@@ -36,9 +36,9 @@ typedef struct
 
 typedef struct
 {
-	int16_t BQ_TS1_Temp;
-	int16_t BQ_HDQ_Temp;
+	//int16_t BQ_TS1_Temp;
 	int16_t BQ_CFETOFF_Temp;
+	int16_t BQ_HDQ_Temp;
 	int16_t BQ_TS3_Temp;
 	int16_t BQ_InternalTemp;
 

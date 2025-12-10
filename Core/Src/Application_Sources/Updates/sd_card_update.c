@@ -200,8 +200,8 @@ FRESULT SD_Card_DataUpdate(void)
 				RTC_TimeAccumulator, BMS_RestartCounter, BMS_PresentStateStatus.presentStateStatus, cellVoltageAndCurrent.stackVoltage, cellVoltageAndCurrent.CC2_Current,
 				maxCellVoltage, minCellVoltage, averageCellVoltage, controllerAccumulatedCharge, BMS_CycleCount,
 				BQ_WriteBalanceFlagFromSubCommand, IgnitionKeyStatus, chargeTerminationStatus, temperatureInCelsius.BQ_CFETOFF_Temp, temperatureInCelsius.BQ_HDQ_Temp,
-				temperatureInCelsius.BQ_TS1_Temp, temperatureInCelsius.BQ_TS3_Temp, temperatureInCelsius.controller_TS1_Temp, temperatureInCelsius.controller_TS2_Temp, temperatureInCelsius.BQ_InternalTemp,
-				temperatureInCelsius.controller_TS3_Temp, faultBits, BQ_ReedBack_CHGFET_Status, BQ_ReedBack_DSGFET_Status, RTC_Date.Date, config_File.presentFileNumber,
+				temperatureInCelsius.BQ_TS3_Temp, temperatureInCelsius.controller_TS1_Temp, temperatureInCelsius.controller_TS2_Temp, temperatureInCelsius.controller_TS3_Temp, temperatureInCelsius.BQ_InternalTemp,
+				temperatureInCelsius.controller_TS4_Temp, faultBits, BQ_ReedBack_CHGFET_Status, BQ_ReedBack_DSGFET_Status, RTC_Date.Date, config_File.presentFileNumber,
 
 				cellVoltageAndCurrent.cellVoltage[0], cellVoltageAndCurrent.cellVoltage[1], cellVoltageAndCurrent.cellVoltage[2], cellVoltageAndCurrent.cellVoltage[3], cellVoltageAndCurrent.cellVoltage[4], cellVoltageAndCurrent.cellVoltage[5],
 				cellVoltageAndCurrent.cellVoltage[6], cellVoltageAndCurrent.cellVoltage[7], cellVoltageAndCurrent.cellVoltage[8], cellVoltageAndCurrent.cellVoltage[9], cellVoltageAndCurrent.cellVoltage[10], cellVoltageAndCurrent.cellVoltage[11],

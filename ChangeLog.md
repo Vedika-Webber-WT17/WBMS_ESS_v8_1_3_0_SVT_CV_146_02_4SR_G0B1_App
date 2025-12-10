@@ -159,3 +159,11 @@
 
 4\. BMS previous data update during RTC time modification bug is fixed.
 
+
+
+## HW:54, SW:7.0.0.6.S, CV:0.19.42.0.0
+
+1\. Pinout are modified as per HW. 
+
+2\. We need to improve the firmware after testing.
+

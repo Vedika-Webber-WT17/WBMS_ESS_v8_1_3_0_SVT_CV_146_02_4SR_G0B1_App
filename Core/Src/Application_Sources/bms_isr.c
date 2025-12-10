@@ -12,6 +12,8 @@
 #include "peripherals.h"
 #include "state_update.h"
 
+#include "bms_auto_addressing.h"
+
 #include "bodydiode_protection_update.h"
 #include "bms_serial_can_communication_update.h"
 #include "user_command_process_update.h"
@@ -137,6 +139,18 @@ extern volatile Struct_RTC_Data_From_SerialPort RTC_DataFromSerialPort;
 
 extern volatile uint8_t CAN_CommandRequestTransitStatus;
 
+/*******************Auto Addressing Section Start********************/
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
+extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
+static uint16_t temp_BMS_Address;
+
+volatile uint32_t BMS_NodeAddressRingBuffer[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
+volatile uint8_t BMS_NodeFlag[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
+volatile uint8_t BMS_NodeAddressIndex;
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+/*******************Auto Addressing Section End********************/
+
 void HAL_FDCAN_ErrorCallback(FDCAN_HandleTypeDef *hfdcan)
 {
 
@@ -145,6 +159,152 @@ void HAL_FDCAN_ErrorCallback(FDCAN_HandleTypeDef *hfdcan)
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 {
 	HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, RxData);
+
+	/*******************Auto Addressing Section Start********************/
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+	if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001F0)	/*0x1801A1F0*/
+	{
+#if 0
+		if((autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 0) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
+		{
+			autoAddressUnassigned_Rx_Data.tempNodeSerialNumber =
+				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+			autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag = 1;
+		}
+#else
+		if(autoAddressUnassigned_Rx_Data.dataLockFlag == 0)
+		{
+			BMS_NodeAddressRingBuffer[BMS_NodeAddressIndex] =
+				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+			BMS_NodeFlag[BMS_NodeAddressIndex] = 1;
+
+			if(BMS_NodeAddressIndex >= (AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT - 1))
+			{
+				BMS_NodeAddressIndex = 0;
+			}
+			else
+			{
+				BMS_NodeAddressIndex ++;
+			}
+
+			BMS_NodeAddressRingBuffer[BMS_NodeAddressIndex] = 0;
+			BMS_NodeFlag[BMS_NodeAddressIndex] = 0;
+		}
+#endif
+	}
+	else if(RxHeader.Identifier == 0x18010679)
+	{
+		autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber =
+				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+
+		if(user_BMS_SerialNumber == autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber)
+		{
+			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterValue	= RxData[4];
+			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterFlag 	= RxData[5];
+		}
+	}
+	else if(RxHeader.Identifier == 0x18010697)
+	{
+		autoAddressUnassigned_Rx_Data.autoAddressResponseSlaveSerialNumber =
+				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+
+		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveValue	= RxData[4];
+		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveAck 	= RxData[6];
+	}
+
+	if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001F2)	/*0x1801A1F2*/
+	{
+		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
+
+		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
+		{
+			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.nodeCapacity[temp_BMS_Address - 1] = (((int32_t)RxData[3] << 24) | ((int32_t)RxData[2] << 16) |
+						((int32_t)RxData[1] << 8) | (int32_t)RxData[0]);
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.nodeCapacity[temp_BMS_Address] = (((int32_t)RxData[3] << 24) | ((int32_t)RxData[2] << 16) |
+						((int32_t)RxData[1] << 8) | (int32_t)RxData[0]);
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
+			{
+				autoAddressUnassigned_Rx_Data.nodeCapacity[0] = (((int32_t)RxData[3] << 24) | ((int32_t)RxData[2] << 16) |
+						((int32_t)RxData[1] << 8) | (int32_t)RxData[0]);
+			}
+		}
+	}
+	else if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001FC)	/*0x1801A1FC*/
+	{
+		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
+
+		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
+		{
+			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.node_BAT_Voltage[temp_BMS_Address - 1] = (((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]) * 10;
+				autoAddressUnassigned_Rx_Data.nodeCurrent[temp_BMS_Address - 1] =
+									(((uint32_t)RxData[5] << 24) | ((uint32_t)RxData[4] << 16) | ((uint32_t)RxData[3] << 8) | (uint32_t)RxData[2]);
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.node_BAT_Voltage[temp_BMS_Address] = (((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]) * 10;
+				autoAddressUnassigned_Rx_Data.nodeCurrent[temp_BMS_Address] =
+									(((uint32_t)RxData[5] << 24) | ((uint32_t)RxData[4] << 16) | ((uint32_t)RxData[3] << 8) | (uint32_t)RxData[2]);
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
+			{
+				autoAddressUnassigned_Rx_Data.node_BAT_Voltage[0] = (((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]) * 10;
+				autoAddressUnassigned_Rx_Data.nodeCurrent[0] = (((uint32_t)RxData[5] << 24) | ((uint32_t)RxData[4] << 16) | ((uint32_t)RxData[3] << 8) | (uint32_t)RxData[2]);
+			}
+		}
+	}
+	else if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001FE)	/*0x1801A1FE*/
+	{
+		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
+
+		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
+		{
+			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.node_SOC[temp_BMS_Address - 1] = RxData[4];
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.node_SOC[temp_BMS_Address] = RxData[4];
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
+			{
+				autoAddressUnassigned_Rx_Data.node_SOC[0] = RxData[4];
+			}
+		}
+	}
+	else if((RxHeader.Identifier & 0xFFF00FFF) == 0x18000201)	/*0x1801A1FC*/
+	{
+		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
+
+		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
+		{
+			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.node_CMOS_Status[temp_BMS_Address - 1] = RxData[0];
+				autoAddressUnassigned_Rx_Data.node_DMOS_Status[temp_BMS_Address - 1] = RxData[1];
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
+			{
+				autoAddressUnassigned_Rx_Data.node_CMOS_Status[temp_BMS_Address] = RxData[0];
+				autoAddressUnassigned_Rx_Data.node_DMOS_Status[temp_BMS_Address] = RxData[1];
+			}
+			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
+			{
+				autoAddressUnassigned_Rx_Data.node_CMOS_Status[0] = RxData[0];
+				autoAddressUnassigned_Rx_Data.node_DMOS_Status[0] = RxData[1];
+			}
+		}
+	}
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+	/*******************Auto Addressing Section End********************/
 
 	/*RTC time update section start*/
 	if(RxHeader.Identifier == 0x18000003)
@@ -704,9 +864,12 @@ static uint8_t SD_CardFailureUpdateTo_EEPROM_Status;
 
 extern volatile Struct_EEPROM_Runtime_Parameter_Data EEPROM_RuntimeParameter;
 
+volatile uint8_t switchingStateTransitionStatus;
+static int32_t switchingStateTransitionAccumulator = -1;
+
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
-	if(htim->Instance == TIM2)	/*2 mSec time interval continuous timer*/
+	if(htim->Instance == TIM1)	/*2 mSec time interval continuous timer*/
 	{
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_DISABLE)
 		loopTimeCompensationAccumulator += 2;
@@ -968,6 +1131,45 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	    ignition_2_Status = 1;
 #endif
 	    /****************Ignition update section end****************/
+
+	    /****************Charge connection update section start****************/
+	    if((chargerConnectionStatus == 1) && (chargerDetectionFlag == 0))
+	    {
+	    	chargerDetectionFlag = 1;
+	    	ignition_1_Status = 0;
+
+			IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
+
+			switchingStateTransitionStatus = 1;
+			switchingStateTransitionAccumulator = -1;
+	    }
+	    else if((chargerConnectionStatus == 0) && (chargerDetectionFlag == 1))
+	    {
+	    	chargerDetectionFlag = 0;
+
+#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
+			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
+#else
+			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
+#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
+
+			IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
+
+			switchingStateTransitionStatus = 1;
+			switchingStateTransitionAccumulator = -1;
+	    }
+
+	    if(switchingStateTransitionStatus == 1)
+	    {
+	    	switchingStateTransitionAccumulator += (switchingStateTransitionAccumulator == -1) ? 1 : 100;
+
+	    	if(switchingStateTransitionAccumulator >= (int32_t)2000)
+	    	{
+	    		switchingStateTransitionStatus = 0;
+	    		switchingStateTransitionAccumulator = -1;
+	    	}
+	    }
+	    /****************Charge connection update section end****************/
 
 		/*****IWDG timer reload section start here*****/
 	    if(CAN_Based_RestartCommandFlag == 1)

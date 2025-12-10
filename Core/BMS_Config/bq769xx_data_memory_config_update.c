@@ -29,7 +29,7 @@
 #define COV_THRESHOLD					85			/*LFP = 75, NMC  = 85*/
 #define COV_REC_HYSTERESIS				1
 
-#define OCC_THRESHOLD					12
+#define OCC_THRESHOLD					15
 
 #define OCD1_THRESHOLD					15
 
@@ -141,7 +141,7 @@ Struct_Settings_Protection protection 					= {
 														.DSG_FET_Protections_A 	= 228,      /*OTP Only*/
 														.DSG_FET_Protections_B 	= 64,       /*OTP Only*/
 														.DSG_FET_Protections_C 	= 226,      /*OTP Only*/
-														.bodyDiodeThreshold 	= 300       /*OTP Only*/
+														.bodyDiodeThreshold 	= 3000       /*OTP Only*/
 														};
 
 Struct_Settings_Alarm alarm 							= {
@@ -228,7 +228,7 @@ volatile Struct_Protection_COV prot_COV 				= {
 
 volatile Struct_Protection_OCC prot_OCC 				= {
 														.threshold 				= OCC_THRESHOLD,
-														.delay 					= 127,
+														.delay 					= 1,//127,
 														.recoveryThreshold 		= 150,
 														.PACK_TOS_Delta 		= 2000
 														};
@@ -278,12 +278,12 @@ volatile Struct_Protection_Recovery prot_Recovery 				= {
 														};
 
 Struct_Protection_HWD prot_HWD 							= {
-														.delay 					= 40//15
+														.delay 					= 40
 														};
 
 Struct_Protection_LoadDetect prot_LoadDetect 			= {
-														.activeTime 			= 5,//10,
-														.retryDelay 			= 20,//60,
+														.activeTime 			= 5,
+														.retryDelay 			= 20,
 														.timeout 				= 336
 														};
 

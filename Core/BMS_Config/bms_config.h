@@ -10,19 +10,19 @@
 #define BMS_CONFIG_H_
 
 /******************BMS Version Info******************/
-#define BMS_HW_VERSION							45				/*2 Byte*/
+#define BMS_HW_VERSION							54				/*2 Byte*/
 
-#define BMS_SW_VERSION_MAJOR					6				/*1 Byte*/
-#define BMS_SW_VERSION_MINOR					2				/*1 Byte*/
-#define BMS_SW_VERSION_PATCH					3				/*2 Byte*/	/*Bug Fix Count*/
+#define BMS_SW_VERSION_MAJOR					7				/*1 Byte*/
+#define BMS_SW_VERSION_MINOR					0				/*1 Byte*/
+#define BMS_SW_VERSION_PATCH					0				/*2 Byte*/	/*Bug Fix Count*/
 #define BMS_SW_VERSION_FEATURE					6				/*1 Byte*/
 #define BMS_SW_VERSION_STATUS					'S'				/*1 Byte*/	/*s: Stable, D: Developing Stage*/
 
 #define CLIENT_UNQ_NUMBER						0 								/*2 Byte, Each client has a unique number assigned by Webber*/
-#define BMS_SERIES								13 								/*1 Byte*/
-#define BMS_SOFTWARE_UPDATE						41								/*2 Byte*/
+#define BMS_SERIES								19 								/*1 Byte*/
+#define BMS_SOFTWARE_UPDATE						42								/*2 Byte*/
 #define BMS_CONFIG_MODIFY_COUNT					0 								/*1 Byte*/
-#define BMS_FIRMWARE_MINOR_UPDATE				3								/*1 Byte*/
+#define BMS_FIRMWARE_MINOR_UPDATE				0								/*1 Byte*/
 
 /******************Battery Pack Config******************/
 #define BMS_MAX_CELL_CAPACITY					16
@@ -163,8 +163,8 @@
 #define ADC_SCAN_ALERT_FEATUERE					FEATURE_DISABLE
 #define BODY_DIODE_FEATURE_STATUS             	FEATURE_ENABLE
 #define	CAN_PROTOCOL_FEATURE_STATUS             FEATURE_ENABLE
-#define MICRO_SD_CARD_FEATURE_STATUS			FEATURE_DISABLE
-#define M95P32_EEPROM_FEATURE_STATUS			FEATURE_ENABLE
+#define MICRO_SD_CARD_FEATURE_STATUS			FEATURE_ENABLE
+#define M95P32_EEPROM_FEATURE_STATUS			FEATURE_DISABLE
 #define OLED_DISPLAY_FEATURE_STATUS             FEATURE_DISABLE
 #define SOP_TABLE_FEATURE_STATUS				FEATURE_DISABLE
 #define WEBBER_MATLAB_SERIAL_APP				FEATURE_ENABLE
@@ -177,6 +177,7 @@
 #define CELL_BALANCE_LIMIT_FEATURE				FEATURE_ENABLE
 #define CELL_VOLTAGE_FILTER_FEATURE				FEATURE_ENABLE
 #define TEMPERATURE_SENSOR_FILTER_FEATURE		FEATURE_ENABLE
+#define PARALLEL_BMS_AUTO_ADDRESSING_FEATURE	FEATURE_DISABLE//FEATURE_ENABLE
 
 #define NON_CAN_CHARGER_FAULT_DEFAULT_STATE		FEATURE_DEFAULT_STATE_DISABLE
 #define DOD_CONTROL_DEFAULT_STATE				FEATURE_DEFAULT_STATE_DISABLE
@@ -309,9 +310,9 @@
 #define MAX_FILTER_VOLTAGE_THRESHOLD			500								/*in mVolt*/
 
 /**************Body Diode protection************/
-#define	CHG_FET_BODY_DIODE_THRESHOLD			(DISCHARGE_CURRENT_THRESHOLD)	/*In mAmp*/
+#define	CHG_FET_BODY_DIODE_THRESHOLD			(-3000)							/*In mAmp*/
 #define CHG_FET_BODY_DIODE_TRIGGER_DELAY		500								/*In mSec*/
-#define	DSG_FET_BODY_DIODE_THRESHOLD			(CHARGE_CURRENT_THRESHOLD)		/*In mAmp*/
+#define	DSG_FET_BODY_DIODE_THRESHOLD			(3000)							/*In mAmp*/
 #define DSG_FET_BODY_DIODE_TRIGGER_DELAY		500								/*In mSec*/
 
 /******************permanent fail buzzer Macros******************/

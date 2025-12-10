@@ -48,12 +48,17 @@ void select_ADC_Channel(uint32_t channel, uint32_t rank)
 	HAL_ADC_ConfigChannel(&hadc1, &sConfig);
 }
 
+extern TIM_HandleTypeDef htim1;
 extern TIM_HandleTypeDef htim2;
 extern TIM_HandleTypeDef htim4;
+
 void Timer_Initialize(void)
 {
-	HAL_TIM_Base_Start_IT(&htim2);	/*2 mSec timer*/
+	HAL_TIM_Base_Start_IT(&htim1);	/*2 mSec timer*/
 	HAL_TIM_Base_Start_IT(&htim4);	/*100 mSec timer*/
+
+	HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);
+	__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, (uint32_t)0);	/*PWM OFF during initialization*/
 }
 
 #if (CAN_PROTOCOL_FEATURE_STATUS == FEATURE_ENABLE)

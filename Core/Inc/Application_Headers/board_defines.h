@@ -21,6 +21,9 @@
 //#define BQ_RST_IN_Get()			HAL_GPIO_ReadPin(BQ_RST_IN_GPIO_Port, BQ_RST_IN_Pin)
 #define IGNITION_1_Get()		HAL_GPIO_ReadPin(IGNITION_1_GPIO_Port, IGNITION_1_Pin)
 #define CHG_DETECT_Get()		HAL_GPIO_ReadPin(CHG_DETECT_GPIO_Port, CHG_DETECT_Pin)
+#define DP_1_Get()				HAL_GPIO_ReadPin(DP_1_GPIO_Port, DP_1_Pin)
+#define DP_2_Get()				HAL_GPIO_ReadPin(DP_2_GPIO_Port, DP_2_Pin)
+#define DP_3_Get()				HAL_GPIO_ReadPin(DP_3_GPIO_Port, DP_3_Pin)
 
 #define BQ_RST_SHTDWN_Set()		HAL_GPIO_WritePin(BQ_RST_SHTDWN_GPIO_Port, BQ_RST_SHTDWN_Pin, GPIO_PIN_SET)
 #define BQ_RST_SHTDWN_Clear()	HAL_GPIO_WritePin(BQ_RST_SHTDWN_GPIO_Port, BQ_RST_SHTDWN_Pin, GPIO_PIN_RESET)
@@ -58,11 +61,14 @@
 #define LDO_POWER_ON()			HAL_GPIO_WritePin(LDO_Control_GPIO_Port, LDO_Control_Pin, GPIO_PIN_SET)
 #define LDO_POWER_OFF()			HAL_GPIO_WritePin(LDO_Control_GPIO_Port, LDO_Control_Pin, GPIO_PIN_RESET)
 
-#define CAN_STB_HIGH()          HAL_GPIO_WritePin(CAN_STB_GPIO_Port, CAN_STB_Pin, GPIO_PIN_SET) 	//Used for NON-ISO BMS only
-#define CAN_STB_LOW()           HAL_GPIO_WritePin(CAN_STB_GPIO_Port, CAN_STB_Pin, GPIO_PIN_RESET)	//Used for NON-ISO BMS only
+#define CAN_STB_HIGH()          HAL_GPIO_WritePin(CAN_STB_GPIO_Port, CAN_STB_Pin, GPIO_PIN_SET)
+#define CAN_STB_LOW()           HAL_GPIO_WritePin(CAN_STB_GPIO_Port, CAN_STB_Pin, GPIO_PIN_RESET)
 
-#define CAN_STB_2_HIGH()          HAL_GPIO_WritePin(CAN_STB_2_GPIO_Port, CAN_STB_2_Pin, GPIO_PIN_SET) 	//Used for NON-ISO BMS only
-#define CAN_STB_2_LOW()           HAL_GPIO_WritePin(CAN_STB_2_GPIO_Port, CAN_STB_2_Pin, GPIO_PIN_RESET)	//Used for NON-ISO BMS only
+#define CAN_STB_2_HIGH()        HAL_GPIO_WritePin(CAN_STB_2_GPIO_Port, CAN_STB_2_Pin, GPIO_PIN_SET)
+#define CAN_STB_2_LOW()         HAL_GPIO_WritePin(CAN_STB_2_GPIO_Port, CAN_STB_2_Pin, GPIO_PIN_RESET)
+
+#define RS485_RE_DE_HIGH()      HAL_GPIO_WritePin(RS485_RE_DE_GPIO_Port, RS485_RE_DE_Pin, GPIO_PIN_SET)
+#define RS485_RE_DE_LOW()       HAL_GPIO_WritePin(RS485_RE_DE_GPIO_Port, RS485_RE_DE_Pin, GPIO_PIN_RESET)
 
 #define USART_TRANSMIT(handler, txBuffer, len, delay) 	(HAL_UART_Transmit(handler, txBuffer, len, delay))
 #define USART_RECEIVE_IT(handler, rxBuffer, len)		(HAL_UART_Receive_IT(handler, rxBuffer, len))

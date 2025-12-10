@@ -16,8 +16,9 @@
 #include "board_defines.h"
 #include "peripherals.h"
 
-#include "fault_and_recovery.h"
 #include "bq769xx.h"
+#include "bms_auto_addressing.h"
+#include "fault_and_recovery.h"
 
 #include "state_update.h"
 #include "charge_termination_update.h"
@@ -61,6 +62,9 @@ volatile uint8_t current_DSGFET_Status	= DISABLE_FET;
 volatile uint8_t current_CHGFET_Status	= DISABLE_FET;
 volatile uint8_t new_CHGFET_Status		= DISABLE_FET;
 volatile uint8_t new_DSGFET_Status		= DISABLE_FET;
+
+//volatile uint8_t current_PCHGFET_Status	= DISABLE_FET;
+//volatile uint8_t new_PCHGFET_Status		= DISABLE_FET;
 
 /*This status is implemented to toggle DSGFET to help in charger detection. when CUV fault is triggered and no other fault is present at that time.
  * written by @PendSV_Handler, and read by @PendSV_Handler, @HAL_TIM_PeriodElapsedCallback, @HAL_GPIO_EXTI_Rising_Callback*/
@@ -366,6 +370,10 @@ extern volatile uint8_t CAN_Based_RestartCommandFlag;
 
 extern volatile Struct_User_Config_Features userConfigFeatures;
 extern volatile uint16_t BMS_ConfigUpdateAccumulator;
+
+extern volatile uint8_t switchingStateTransitionStatus;
+extern volatile uint8_t NON_CAN_ChargerAllowFlag;
+extern volatile uint8_t CHGFET_AllowFlag;
 /**********extern symbol section end**********/
 
 int16_t start_BMS(void)
@@ -907,7 +915,8 @@ static void outputControlUpdateTask()
     }
 
 	/*here bitwise operator is used to determine any change in the state*/
-	switchState = ( ((thermalRunawayStatus || highTemperatureAlarmStatus) << THERMAL_RUNAWAY) | (chargeAllowStatus << CHARGE_ALLOW)| (BQ_FaultAlertTriggerStatus << ALERT_FAULT_STATUS) | (BQ_Faults.reverseCurrentFault << REVERSE_CURRENT_FLOW) | (chargerDetectionFlag << CHG_DETECTION) |
+	switchState = ((switchingStateTransitionStatus << SWITCH_STATE_TRANSITION) | ((thermalRunawayStatus || highTemperatureAlarmStatus) << THERMAL_RUNAWAY) | (chargeAllowStatus << CHARGE_ALLOW)| (BQ_FaultAlertTriggerStatus << ALERT_FAULT_STATUS) |
+			(BQ_Faults.reverseCurrentFault << REVERSE_CURRENT_FLOW) | ((CHGFET_AllowFlag || chargerDetectionFlag) << CHG_DETECTION) |
 		(userExitConfigUpdateModeRequest << USER_CONFIG_UPDATE_MODE_REQUEST) | (regenerationCurrentAllowStatus << REGENERATION_ALLOW) | (BQ_Faults.OCC_Fault << OCC_FAULT) | (BQ_Faults.UTF_Fault << UTF_FAULT) | (BQ_Faults.PUV_Fault<< PUV_FAULT) | (BQ_Faults.POV_Fault << POV_FAULT) |
 		(bodyDiodeProtectionStatus.discharge_FET_BodyDiodeProtectionStatus << DSG_FET_BODY_DIODE_PROT) | (bodyDiodeProtectionStatus.charge_FET_BodyDiodeProtectionStatus << CHG_FET_BODY_DIODE_PROT) |
 		( (BMS_PresentStateStatus.presentStateStatus == IDLE_STATE) ? (1 << SWTCH_STATE_IDLE) : (0 << SWTCH_STATE_IDLE) ) |
@@ -928,7 +937,7 @@ static void outputControlUpdateTask()
         }
 
 		/*check any charge based fault is not triggered and hardware switch is turn ON, then switch ON the charge MOSFET*/
-		if((chargerDetectionFlag == 1) && (chargeRelatedFaultStatus != 1) && (BMS_PresentStateStatus.presentStateStatus != IDLE_AFTER_CHG_STATE))
+		if((CHGFET_AllowFlag == 1) && (chargerDetectionFlag == 1) && (chargeRelatedFaultStatus != 1) && (BMS_PresentStateStatus.presentStateStatus != IDLE_AFTER_CHG_STATE))
 		{
 			new_CHGFET_Status = ENABLE_FET;
 		}
@@ -937,7 +946,7 @@ static void outputControlUpdateTask()
 			new_CHGFET_Status = DISABLE_FET;
 		}
 
-        if( ((bodyDiodeProtectionStatus.charge_FET_BodyDiodeProtectionStatus == 1) || (new_CHGFET_Status == ENABLE_FET)) || (regenerationCurrentAllowStatus == 1))
+        if((((bodyDiodeProtectionStatus.charge_FET_BodyDiodeProtectionStatus == 1) || (new_CHGFET_Status == ENABLE_FET)) || (regenerationCurrentAllowStatus == 1)) && (switchingStateTransitionStatus == 0))
 		{
 			new_CHGFET_Status = ENABLE_FET;
 		}
@@ -955,7 +964,7 @@ static void outputControlUpdateTask()
 			new_DSGFET_Status = DISABLE_FET;
 		}
 		/*check ignition if key is turn ON, then switch ON the discharge MOSFET*/
-		if((bodyDiodeProtectionStatus.discharge_FET_BodyDiodeProtectionStatus == 1) || (new_DSGFET_Status == ENABLE_FET) || (chargeAllowStatus == 1))
+		if(((bodyDiodeProtectionStatus.discharge_FET_BodyDiodeProtectionStatus == 1) || (new_DSGFET_Status == ENABLE_FET) || (chargeAllowStatus == 1)) && (switchingStateTransitionStatus == 0))
 		{
 			new_DSGFET_Status = ENABLE_FET;
 		}
@@ -966,25 +975,40 @@ static void outputControlUpdateTask()
 
 		if(both_OFF_ControllerSide_BMS_FaultStatus == 1)
 		{
-			/*BQ_FaultAlertTriggerStatus = 1;*/
-
 			new_DSGFET_Status = DISABLE_FET;
 			new_CHGFET_Status = DISABLE_FET;
-
-			/*both_OFF_ControllerSide_BMS_FaultStatus = 0;*/
 		}
 
-		if(new_CHGFET_Status != current_CHGFET_Status)
+		/*During transition from charging to discharging state, first turn OFF CHG_FET and then turn ON DSG_FET*/
+		if((new_CHGFET_Status == DISABLE_FET) && (new_DSGFET_Status == ENABLE_FET))
 		{
-			buffer[0] = (new_CHGFET_Status << CHGFET_BIT_POS);
+			if(new_CHGFET_Status != current_CHGFET_Status)
+			{
+				buffer[0] = (new_CHGFET_Status << CHGFET_BIT_POS);
 
-			writeDataFromSubCommand(FET_CONTROL, buffer, 1);
+				writeDataFromSubCommand(FET_CONTROL, buffer, 1);
+			}
+
+			if(new_DSGFET_Status != current_DSGFET_Status)
+			{
+				(new_DSGFET_Status == DISABLE_FET) ? (DSG_OFF()) : (DSG_ON());	//NOTE: Discharge FET is also controlled from @PORT_IRQHandler
+	        }
 		}
-
-		if(new_DSGFET_Status != current_DSGFET_Status)
+		/*During transition from discharging to charging state, first turn OFF DSG_FET and then turn ON CHG_FET*/
+		else
 		{
-			(new_DSGFET_Status == DISABLE_FET) ? (DSG_OFF()) : (DSG_ON());	//NOTE: Discharge FET is also controlled from @PORT_IRQHandler
-        }
+			if(new_DSGFET_Status != current_DSGFET_Status)
+			{
+				(new_DSGFET_Status == DISABLE_FET) ? (DSG_OFF()) : (DSG_ON());	//NOTE: Discharge FET is also controlled from @PORT_IRQHandler
+	        }
+
+			if(new_CHGFET_Status != current_CHGFET_Status)
+			{
+				buffer[0] = (new_CHGFET_Status << CHGFET_BIT_POS);
+
+				writeDataFromSubCommand(FET_CONTROL, buffer, 1);
+			}
+		}
 
 		oldSwitchState = switchState;
 		current_CHGFET_Status = new_CHGFET_Status;
@@ -1043,6 +1067,12 @@ static void serialCommunicationUpdateTask()
 #if (CAN_PROTOCOL_FEATURE_STATUS == FEATURE_ENABLE)
     serial_CAN_Communication(BMS_LoopSpeed);
 #endif /*CAN_PROTOCOL_FEATURE_STATUS*/
+
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+    BMS_AddressInitizationControl(BMS_LoopSpeed);
+
+    NON_CAN_ChargerLogicAnalysis(BMS_LoopSpeed);
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 #if (OLED_DISPLAY_FEATURE_STATUS == FEATURE_ENABLE)
     HAL_Delay(2);      /*delay to provide time gap between BQ and display communication*/

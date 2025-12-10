@@ -8,8 +8,10 @@
 
 #include "main.h"
 #include "bms_config.h"
-#include "fault_and_recovery.h"
 #include "peripherals.h"
+
+#include "bms_auto_addressing.h"
+#include "fault_and_recovery.h"
 
 #include "state_update.h"
 #include "cellbalancing_update.h"
@@ -205,6 +207,25 @@ extern volatile Struct_Settings_FET FET;
 extern volatile uint16_t userConfigClientUniqNumber;
 extern volatile uint8_t userConfigBMS_Series;
 extern volatile uint8_t userConfigModifyCount;
+
+/*******************Auto Addressing Section Start********************/
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
+extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
+
+extern volatile int32_t parallelNodeVoltge;
+extern volatile int32_t parallelNodeCurrent;
+extern volatile int32_t parallelNodeCapacity;
+extern volatile uint8_t parallelNode_SOC;
+extern volatile uint8_t parallelNode_CMOS_Flag;
+extern volatile uint8_t parallelNode_DMOS_Flag;
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+
+static uint32_t CAN_TransmitBase_ID;
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+static int32_t broadcastUpdateDelayAccumulator = -1;
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+/*******************Auto Addressing Section End********************/
 /**********extern symbol section end**********/
 
 static int32_t configurationUpdateDelayAccumulator = -1;
@@ -232,19 +253,84 @@ int16_t check_CAN_StatusUsingDirtydelay(uint32_t loopCounts, uint32_t waitCounts
 	return CAN_TransferStatus;
 }
 
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+void parallel_BMS_Info()
+{
+	/********Frame 1********/
+	CAN_Tx_Data[0] = (parallelNodeVoltge / 10) & 0xff;
+	CAN_Tx_Data[1] = ((parallelNodeVoltge / 10) >> 8) & 0xff;
+	CAN_Tx_Data[2] = (parallelNodeCurrent >> 0) & 0xff;
+	CAN_Tx_Data[3] = (parallelNodeCurrent >> 8) & 0xff;
+	CAN_Tx_Data[4] = (parallelNodeCurrent >> 16) & 0xff;
+	CAN_Tx_Data[5] = (parallelNodeCurrent >> 24) & 0xff;
+	CAN_Tx_Data[6] = parallelNode_SOC;
+	CAN_Tx_Data[7] = (((BQ_ReedBack_DSGFET_Status | parallelNode_DMOS_Flag) << 1) | ((BQ_ReedBack_CHGFET_Status | parallelNode_CMOS_Flag) << 0));
+
+	TxHeader.Identifier = 0x18010749;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+	HAL_Delay(1);
+
+	/********Frame 2********/
+	CAN_Tx_Data[0] = (parallelNodeCapacity >> 0) & 0xff;
+	CAN_Tx_Data[1] = (parallelNodeCapacity >> 8) & 0xff;
+	CAN_Tx_Data[2] = (parallelNodeCapacity >> 16) & 0xff;
+	CAN_Tx_Data[3] = (parallelNodeCapacity >> 24) & 0xff;
+	CAN_Tx_Data[4] = 0;
+	CAN_Tx_Data[5] = 0;
+	CAN_Tx_Data[6] = 0;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader.Identifier = 0x18010849;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+	HAL_Delay(1);
+}
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+
 int16_t serial_CAN_Communication(int32_t loopSpeed)
 {
 	configurationUpdateDelayAccumulator += (configurationUpdateDelayAccumulator == -1) ? 1 : loopSpeed;
 
 	if(configurationUpdateDelayAccumulator >= 10000)
 	{
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+		if(autoAddressNodeData.autoAddressSlaveFlag == 0)
+		{
+			send_BMS_ConfigurationThrough_CAN();
+		}
+#else
 		send_BMS_ConfigurationThrough_CAN();
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 		configurationUpdateDelayAccumulator = 0;
 	}
 	else
 	{
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+		if(autoAddressNodeData.autoAddressSlaveFlag == 0)
+		{
+			send_BMS_BroadcastMessageThrough_CAN();
+			parallel_BMS_Info();
+		}
+		else
+		{
+			broadcastUpdateDelayAccumulator += (broadcastUpdateDelayAccumulator == -1) ? 1 : loopSpeed;
+
+			if(broadcastUpdateDelayAccumulator >= (autoAddressNodeData.autoAddress_ID * 500))
+			{
+				send_BMS_BroadcastMessageThrough_CAN();
+
+				broadcastUpdateDelayAccumulator = 0;
+			}
+		}
+#else
 		send_BMS_BroadcastMessageThrough_CAN();
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 	}
 
 	runtimeParameterUpdateThrough_CAN();
@@ -783,6 +869,19 @@ static void runtimeParameterUpdateThrough_CAN()
 
 static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 {
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+	if(autoAddressNodeData.autoAddressSlaveFlag == 1)
+	{
+		CAN_TransmitBase_ID = (0x180001F0 | (autoAddressNodeData.autoAddress_ID << 12));
+	}
+	else
+	{
+		CAN_TransmitBase_ID = EXTD_TX_ID;
+	}
+#else
+	CAN_TransmitBase_ID = EXTD_TX_ID;
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+
 	/*second CAN IC test section start*/
 	/********Frame 1********/
 	CAN_Tx_Data[0] = (user_BMS_SerialNumber & 0xFF);
@@ -794,7 +893,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = ((BQ_AccumulatedChargeIntegralPart >> 16) & 0xFF);
 	CAN_Tx_Data[7] = ((BQ_AccumulatedChargeIntegralPart >> 24) & 0xFF);
 
-	TxHeader_2.Identifier = (EXTD_TX_ID + 0);			/*Extended transmit ID : 0x1801A1F0 */
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 0);			/*Extended transmit ID : 0x1801A1F0 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -812,7 +911,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = ((BQ_AccumulatedChargeIntegralPart >> 16) & 0xFF);
 	CAN_Tx_Data[7] = ((BQ_AccumulatedChargeIntegralPart >> 24) & 0xFF);
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0);			/*Extended transmit ID : 0x1801A1F0 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0);			/*Extended transmit ID : 0x1801A1F0 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -828,7 +927,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = 0;	/*Reserved*/
 	CAN_Tx_Data[7] = 0;	/*Reserved*/
 
-	TxHeader.Identifier = (EXTD_TX_ID + 1);			/*Extended transmit ID : 0x1801A1F1 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 1);			/*Extended transmit ID : 0x1801A1F1 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -844,7 +943,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = 0;
 	CAN_Tx_Data[7] = 0;
 
-	TxHeader.Identifier = (EXTD_TX_ID + 2);			/*Extended transmit ID : 0x1801A1F2 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 2);			/*Extended transmit ID : 0x1801A1F2 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -860,7 +959,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[3]));
 	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[3]) + 1 );
 
-	TxHeader.Identifier = (EXTD_TX_ID + 3);			/*Extended transmit ID : 0x1801A1F3 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 3);			/*Extended transmit ID : 0x1801A1F3 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -876,7 +975,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[7]));
 	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[7]) + 1 );
 
-	TxHeader.Identifier = (EXTD_TX_ID + 4);			/*Extended transmit ID : 0x1801A1F4 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 4);			/*Extended transmit ID : 0x1801A1F4 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -892,7 +991,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[11]));
 	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[11]) + 1 );
 
-	TxHeader.Identifier = (EXTD_TX_ID + 5);			/*Extended transmit ID : 0x1801A1F5 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 5);			/*Extended transmit ID : 0x1801A1F5 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -908,7 +1007,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[15]));
 	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[15]) + 1 );
 
-	TxHeader.Identifier = (EXTD_TX_ID + 6);			/*Extended transmit ID : 0x1801A1F6 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 6);			/*Extended transmit ID : 0x1801A1F6 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -924,7 +1023,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = ((maxCellTemperature >= thermalRunawayMaxCellThreshold) || thermalRunawayStatus || ((maxCellTemperature - secondMaxCellTemperature) >= thermalRunaway_dT_Threshold));
 	CAN_Tx_Data[7] = ((maxCellTemperature >= highTemperatureAlarm_Config.faultThreshold) || highTemperatureAlarmStatus);
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0xC);			/*Extended transmit ID : 0x1801A1FC */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xC);			/*Extended transmit ID : 0x1801A1FC */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -961,7 +1060,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = ((int16_t)averageCellVoltage & 0xFF);
 	CAN_Tx_Data[7] = ((int16_t)averageCellVoltage >> 8);
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0xD);			/*Extended transmit ID : 0x1801A1FD */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xD);			/*Extended transmit ID : 0x1801A1FD */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -981,7 +1080,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = (((BMS_CycleCount >= 65535) ? 65535 : BMS_CycleCount) & 0xFF);
 	CAN_Tx_Data[7] = (((BMS_CycleCount >= 65535) ? 65535 : BMS_CycleCount) >> 0x8);
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0xE);			/*Extended transmit ID : 0x1801A1FE */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xE);			/*Extended transmit ID : 0x1801A1FE */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -1000,7 +1099,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = 0;	/*Reserved for hand break*/
 	CAN_Tx_Data[7] = chargerDetectionFlag;
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0xF);			/*Extended transmit ID : 0x1801A1FF */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xF);			/*Extended transmit ID : 0x1801A1FF */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -1009,14 +1108,14 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	/********Frame 12********/
 	CAN_Tx_Data[0] = temperatureInCelsius.BQ_CFETOFF_Temp;
 	CAN_Tx_Data[1] = temperatureInCelsius.BQ_HDQ_Temp;
-	CAN_Tx_Data[2] = temperatureInCelsius.BQ_TS1_Temp;
-	CAN_Tx_Data[3] = temperatureInCelsius.BQ_TS3_Temp;
-	CAN_Tx_Data[4] = temperatureInCelsius.controller_TS1_Temp;
-	CAN_Tx_Data[5] = temperatureInCelsius.controller_TS2_Temp;
+	CAN_Tx_Data[2] = temperatureInCelsius.BQ_TS3_Temp;
+	CAN_Tx_Data[3] = temperatureInCelsius.controller_TS1_Temp;
+	CAN_Tx_Data[4] = temperatureInCelsius.controller_TS2_Temp;
+	CAN_Tx_Data[5] = temperatureInCelsius.controller_TS3_Temp;
 	CAN_Tx_Data[6] = temperatureInCelsius.BQ_InternalTemp;
-	CAN_Tx_Data[7] = temperatureInCelsius.controller_TS3_Temp;
+	CAN_Tx_Data[7] = temperatureInCelsius.controller_TS4_Temp;
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0x10);			/*Extended transmit ID : 0x1801A200 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x10);			/*Extended transmit ID : 0x1801A200 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -1035,7 +1134,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 
 	CAN_Tx_Data[6] = ((BQ_Faults.OCDL_PF << 6) |  (BQ_Faults.SCDL_PF << 5) |  (cellDisconnectStatus << 4) | (BQ_Faults.SUV_PF << 3) | (BQ_Faults.SOV_PF << 2) | (BQ_Faults.DFETF_PF << 1) | BQ_Faults.CFETF_PF);
 	CAN_Tx_Data[7] = 0;
-	TxHeader.Identifier = (EXTD_TX_ID + 0x11);			/*Extended transmit ID : 0x1801A201*/
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x11);			/*Extended transmit ID : 0x1801A201*/
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -1051,7 +1150,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = BMS_SW_VERSION_FEATURE;
 	CAN_Tx_Data[7] = USER_COMMAND_BMS_ADDRESS;
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0x12);			/*Extended transmit ID : 0x1801A202 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x12);			/*Extended transmit ID : 0x1801A202 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -1067,7 +1166,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = BMS_FIRMWARE_MINOR_UPDATE;
 	CAN_Tx_Data[7] = MOSFET_TemperatureActualValue;
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0x13);			/*Extended transmit ID : 0x1801A203 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x13);			/*Extended transmit ID : 0x1801A203 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -1083,7 +1182,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[6] = FET_TemperatureSensorFailureEventCounter;
 	CAN_Tx_Data[7] = BMS_WarningFalg;
 
-	TxHeader.Identifier = (EXTD_TX_ID + 0x14);			/*Extended transmit ID : 0x1801A204 */
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x14);			/*Extended transmit ID : 0x1801A204 */
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -1319,6 +1418,83 @@ int16_t charger_CAN_Communication(void)
 		chargerConnectionStatus = 0;
 	}
 
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+	if(autoAddressNodeData.autoAddressSlaveFlag == 0)
+	{
+		if(chargerWakeUp == 0xAA)
+		{
+			CAN_Tx_Data[0] = ((PUV_FaultConfig.faultThreshold / 100) >> 8) & 0xFF;
+			CAN_Tx_Data[1] = (PUV_FaultConfig.faultThreshold / 100) & 0xFF;
+			CAN_Tx_Data[2] = ((POV_FaultConfig.faultThreshold / 100) >> 8) & 0xFF;
+			CAN_Tx_Data[3] = (POV_FaultConfig.faultThreshold / 100) & 0xFF;
+			if(maxChargerCurrent == 0)
+			{
+				CAN_Tx_Data[4] = (CAN_CHGR_DEFAULT_SET_CURRENT >> 8) & 0xFF;
+				CAN_Tx_Data[5] = (CAN_CHGR_DEFAULT_SET_CURRENT & 0xFF);
+			}
+			else
+			{
+				CAN_Tx_Data[4] = ((maxChargerCurrent + 20) >> 8) & 0xFF;	/*Ex:25Amp*/
+				CAN_Tx_Data[5] = ((maxChargerCurrent + 20) & 0xFF);
+			}
+
+			CAN_Tx_Data[6] = 0;	/*Reserved*/
+			CAN_Tx_Data[7] = 0;	/*Reserved*/
+
+			TxHeader.Identifier = CHGR_INIT_RESPONSE_EXTD_TX_ID;
+			HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+			/*check for dirty delay to complete the CAN data transfer*/
+			returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+			chargerWakeUp = 0;		/*Reset to default value*/
+			charger_ACK_Status = 1; /*Reset to NACK value*/
+		}
+
+		if((charger_ACK_Status == 0) && (chargeFrameTransmitStatus == 1))
+		{
+			chargeFrameTransmitStatus = 0;
+
+			CAN_Tx_Data[0] = (CAN_chargerSetVolatge >> 8) & 0xFF;
+			CAN_Tx_Data[1] = (CAN_chargerSetVolatge & 0xFF);
+
+			if(minCellVoltage <= powerShutdown.shutdownCellVoltage)
+			{
+				CAN_Tx_Data[2] = (20 >> 8) & 0xFF;
+				CAN_Tx_Data[3] = (20 & 0xFF);
+			}
+			else
+			{
+	#if (CC_CV_LOOP_FEATURE == FEATURE_ENABLE)
+				if(charger_CV_SetCurrent < 30)
+				{
+					CAN_Tx_Data[2] = (30 >> 8) & 0xFF;
+					CAN_Tx_Data[3] = (30 & 0xFF);
+				}
+				else
+				{
+					CAN_Tx_Data[2] = (charger_CV_SetCurrent >> 8) & 0xFF;
+					CAN_Tx_Data[3] = (charger_CV_SetCurrent & 0xFF);
+				}
+	#else
+				CAN_Tx_Data[2] = (maxChargerCurrent >> 8) & 0xFF;
+				CAN_Tx_Data[3] = (maxChargerCurrent & 0xFF);
+	#endif /*CC_CV_LOOP_FEATURE*/
+			}
+
+			CAN_Tx_Data[4] = 0;
+			CAN_Tx_Data[5] = (chargeTerminationStatus == 1) ? 2 : (!BQ_ReedBack_CHGFET_Status);
+			CAN_Tx_Data[6] = (0 << 1) | (BQ_ReedBack_CHGFET_Status << 0);
+			CAN_Tx_Data[7] = (BQ_Faults.SUV_PF << 7) | (BQ_Faults.SCD_Fault << 6) | (BQ_Faults.OCD_Fault << 5) | (BQ_Faults.OCC_Fault << 4) | /*(BQ_Faults.PUV_Fault << 3) | (BQ_Faults.POV_Fault << 2) |*/ (BQ_Faults.UTC_Fault << 1) | (BQ_Faults.OTC_Fault << 0);
+
+			TxHeader.Identifier = CHGR_REPEATED_DATA_EXTD_TX_ID;
+			HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+			/*check for dirty delay to complete the CAN data transfer*/
+			returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+		}
+	}
+#else
 	if(chargerWakeUp == 0xAA)
 	{
 		CAN_Tx_Data[0] = (((PUV_FaultConfig.faultThreshold - 500) / 100) >> 8) & 0xFF;
@@ -1391,7 +1567,47 @@ int16_t charger_CAN_Communication(void)
 		/*check for dirty delay to complete the CAN data transfer*/
 		returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
 	}
-
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 	return returnStatus;
 }
+
+/*******************Auto Addressing Section Start********************/
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+void sendNodeChangeRequest(uint32_t BMS_Node_ID, uint8_t assigned_ID)
+{
+	CAN_Tx_Data[0] = (BMS_Node_ID & 0xFF);
+	CAN_Tx_Data[1] = (BMS_Node_ID >> 8) & 0xff;
+	CAN_Tx_Data[2] = (BMS_Node_ID >> 16) & 0xff;
+	CAN_Tx_Data[3] = (BMS_Node_ID >> 24) & 0xff;
+	CAN_Tx_Data[4] = assigned_ID;
+	CAN_Tx_Data[5] = 1;
+	CAN_Tx_Data[6] = 0;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader.Identifier = 0x18010679;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+}
+
+void sendNodeChangeResponse(uint32_t BMS_Node_ID, uint8_t requested_ID, uint8_t response)
+{
+	CAN_Tx_Data[0] = (BMS_Node_ID & 0xFF);
+	CAN_Tx_Data[1] = (BMS_Node_ID >> 8) & 0xff;
+	CAN_Tx_Data[2] = (BMS_Node_ID >> 16) & 0xff;
+	CAN_Tx_Data[3] = (BMS_Node_ID >> 24) & 0xff;
+	CAN_Tx_Data[4] = requested_ID;
+	CAN_Tx_Data[5] = 0;
+	CAN_Tx_Data[6] = response;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader.Identifier = 0x18010697;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+}
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+/*******************Auto Addressing Section End********************/
 #endif /*CAN_PROTOCOL_FEATURE_STATUS*/
