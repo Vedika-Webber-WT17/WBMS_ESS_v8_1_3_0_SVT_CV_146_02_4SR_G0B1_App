@@ -179,3 +179,11 @@ HW:54, SW:7.0.0.6.S, CV:0.19.42.0.0
 -----------------------------------
 1. Firmware reference is taken from 0.13.41.0.3.
 
+HW:54, SW:7.1.1.6.S, CV:0.19.12.0.5
+-----------------------------------
+1. Firmware reference is taken from 0.19.42.0.0.
+2. CMOS & DMOS are controlled independently (with BMS sequential logic).
+3. Close loop current control is implemented.
+4. Current control loop frequency is set to 100 mSec interval (during BMS operation, it can exceed up to 110 mSec).
+5. If BMS restart command is sent, PDSG control will be disabled.
+

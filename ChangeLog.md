@@ -124,8 +124,6 @@
 4. Additional CAN communication line is added.
 5. Additional UART is removed.
 
-
-
 ## HW:45, SW:6.2.0.6.S, CV:0.13.41.0.0
 
 1. PUV DOD control trigger delta per cell is changed from 500 mV to 650 mV.
@@ -140,14 +138,10 @@
 10. Average cell temperature calculation during all cell temperature failure bug is fixed.
 11. Charge termination current parameter is removed.
 
-
-
 ## HW:45, SW:6.2.2.6.S, CV:0.13.41.0.2
 
 1. Predischarge timeout is changed from 200 mSec to 100 mSec.
 2. Cell low balancing feature bug is fixed.
-
-
 
 ## HW:45, SW:6.2.3.6.S, CV:0.13.41.0.3
 
@@ -159,11 +153,27 @@
 
 4\. BMS previous data update during RTC time modification bug is fixed.
 
-
-
 ## HW:54, SW:7.0.0.6.S, CV:0.19.42.0.0
 
-1\. Pinout are modified as per HW. 
+1\. Pinout are modified as per HW.
 
 2\. We need to improve the firmware after testing.
+
+## HW:54, SW:7.1.1.6.S, CV:0.19.12.0.5
+
+1\. PWM channel selection bug is fixed.
+
+2\. PWM frequency was set 80KHz in previous firmware, which is rectified to 20KHz in this revision.
+
+3\. Current limit start voltage difference is changed from 500 mV to 2000 mV.
+
+4\. PWM max duty is changed from 85% to 89%.
+
+5\. Parameters are changed from NMC to LFP.
+
+6\. CFET Permanent fail is disabled from AFE and enabled from microcontroller (as during CFET OFF, we can charge from current limiting circuit).
+
+7\. PI loop is optimised for smooth \& faster current control.
+
+8\. Commit from 0.19.12.0.0 to 0.19.12.0.5 are summarised in this commit.
 

@@ -21,12 +21,12 @@
 #define V_CELL_MODE						PRESENT_ACTIVE_CELLS
 #define PROTECTION_CONFIG				258			/*OCDL recovery:: 258,for open wire and 770, for current based recovery*/
 
-#define SHUTDWN_CELL_VOLTAGE			2600		/*LFP = 2400, NMC  = 2600*/
+#define SHUTDWN_CELL_VOLTAGE			2400		/*LFP = 2400, NMC  = 2600*/
 
 #define CUV_THRESHOLD					20
 #define CUV_REC_HYSTERESIS				2
 
-#define COV_THRESHOLD					85			/*LFP = 75, NMC  = 85*/
+#define COV_THRESHOLD					75			/*LFP = 75, NMC  = 85*/
 #define COV_REC_HYSTERESIS				1
 
 #define OCC_THRESHOLD					15
@@ -38,8 +38,8 @@
 #define OCD3_THRESHOLD					-6000
 #define OCD3_DELAY						30
 
-#define PERMANENT_FAIL_SUV_THR			2000		/*LFP = 1900, NMC  = 2000*/
-#define PERMANENT_FAIL_SOV_THR			4400		/*LFP = 3900, NMC  = 4400*/
+#define PERMANENT_FAIL_SUV_THR			1900		/*LFP = 1900, NMC  = 2000*/
+#define PERMANENT_FAIL_SOV_THR			3900		/*LFP = 3900, NMC  = 4400*/
 
 /*Macros for configuration update parameter end*/
 
@@ -161,7 +161,7 @@ Struct_Settings_Alarm alarm 							= {
 
 Struct_Settings_PermanentFailure permanentFailure 		= {
 														.enabled_PF_A 			= 3,
-														.enabled_PF_B 			= 3,
+														.enabled_PF_B 			= 2,//3,
 														.enabled_PF_C 			= 0,
 														.enabled_PF_D 			= 0
 														};

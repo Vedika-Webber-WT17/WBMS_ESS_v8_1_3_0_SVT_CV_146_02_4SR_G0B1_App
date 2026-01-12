@@ -17,26 +17,9 @@
 #define NON_CAN_CHARGE_ALLOW_DURATION			5000		/*mSec*/
 #define NON_CAN_CHARGE_RESTRICT_DURATION		5000		/*mSec*/
 
-volatile uint8_t NON_CAN_ChargerAllowFlag;
-
-#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-
-static int32_t  NON_CAN_ChargerAllowAccumulator = -1;
-static int32_t  NON_CAN_ChargerRestrictAccumulator = -1;
-
-extern volatile Struct_BMS_CellVolt_And_Current cellVoltageAndCurrent;
-extern volatile uint8_t chargerConnectionStatus;
-extern volatile uint8_t chargeRelatedFaultStatus;
-extern volatile uint8_t dischargeRelatedFaultStatus;
-extern volatile uint8_t chargeTerminationStatus;
-extern volatile int32_t controllerAccumulatedCharge;
-extern volatile int16_t SOC_ChargePercentage;
+volatile uint8_t NON_CAN_ChargerAllowFlag = 1;
 
 /*******************Auto Addressing Section Start********************/
-#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
-extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
-#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 volatile int32_t parallelNodeMaxVoltge;
 volatile int32_t parallelNodeMinVoltge;
 volatile int32_t parallelNodeMaxCurrent;
@@ -48,6 +31,22 @@ volatile int32_t parallelNodeVoltge;
 volatile int32_t parallelNodeCurrent;
 volatile int32_t parallelNodeCapacity;
 volatile uint8_t parallelNode_SOC;
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+static int32_t  NON_CAN_ChargerAllowAccumulator = -1;
+static int32_t  NON_CAN_ChargerRestrictAccumulator = -1;
+
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
+extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+
+extern volatile Struct_BMS_CellVolt_And_Current cellVoltageAndCurrent;
+extern volatile uint8_t chargerConnectionStatus;
+extern volatile uint8_t chargeRelatedFaultStatus;
+extern volatile uint8_t dischargeRelatedFaultStatus;
+extern volatile uint8_t chargeTerminationStatus;
+extern volatile int32_t controllerAccumulatedCharge;
+extern volatile int16_t SOC_ChargePercentage;
 
 void BMS_NodeDataSummary(void)
 {
@@ -123,8 +122,6 @@ void BMS_NodeDataSummary(void)
 		parallelNode_SOC 		= SOC_ChargePercentage;
 	}
 }
-
-/*******************Auto Addressing Section End********************/
 
 void NON_CAN_ChargerLogicAnalysis(int32_t loopSpeed)
 {
@@ -212,5 +209,6 @@ void NON_CAN_ChargerLogicAnalysis(int32_t loopSpeed)
 		}
 	}
 }
+/*******************Auto Addressing Section End********************/
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
