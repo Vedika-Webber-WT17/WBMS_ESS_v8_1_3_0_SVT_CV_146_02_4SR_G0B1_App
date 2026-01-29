@@ -207,18 +207,11 @@ extern volatile Struct_Settings_FET FET;
 extern volatile uint16_t userConfigClientUniqNumber;
 extern volatile uint8_t userConfigBMS_Series;
 extern volatile uint8_t userConfigModifyCount;
-
+extern volatile uint8_t PCHGFET_AllowFlag;
 /*******************Auto Addressing Section Start********************/
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
 extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
 extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
-
-extern volatile int32_t parallelNodeVoltge;
-extern volatile int32_t parallelNodeCurrent;
-extern volatile int32_t parallelNodeCapacity;
-extern volatile uint8_t parallelNode_SOC;
-extern volatile uint8_t parallelNode_CMOS_Flag;
-extern volatile uint8_t parallelNode_DMOS_Flag;
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 static uint32_t CAN_TransmitBase_ID;
@@ -257,14 +250,14 @@ int16_t check_CAN_StatusUsingDirtydelay(uint32_t loopCounts, uint32_t waitCounts
 void parallel_BMS_Info()
 {
 	/********Frame 1********/
-	CAN_Tx_Data[0] = (parallelNodeVoltge / 10) & 0xff;
-	CAN_Tx_Data[1] = ((parallelNodeVoltge / 10) >> 8) & 0xff;
-	CAN_Tx_Data[2] = (parallelNodeCurrent >> 0) & 0xff;
-	CAN_Tx_Data[3] = (parallelNodeCurrent >> 8) & 0xff;
-	CAN_Tx_Data[4] = (parallelNodeCurrent >> 16) & 0xff;
-	CAN_Tx_Data[5] = (parallelNodeCurrent >> 24) & 0xff;
-	CAN_Tx_Data[6] = parallelNode_SOC;
-	CAN_Tx_Data[7] = (((BQ_ReedBack_DSGFET_Status | parallelNode_DMOS_Flag) << 1) | ((BQ_ReedBack_CHGFET_Status | parallelNode_CMOS_Flag) << 0));
+	CAN_Tx_Data[0] = (autoAddressNodeData.nodeSummary.average_BAT_Voltge / 10) & 0xff;
+	CAN_Tx_Data[1] = ((autoAddressNodeData.nodeSummary.average_BAT_Voltge / 10) >> 8) & 0xff;
+	CAN_Tx_Data[2] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 0) & 0xff;
+	CAN_Tx_Data[3] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 8) & 0xff;
+	CAN_Tx_Data[4] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 16) & 0xff;
+	CAN_Tx_Data[5] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 24) & 0xff;
+	CAN_Tx_Data[6] = autoAddressNodeData.nodeSummary.average_SOC;
+	CAN_Tx_Data[7] = (((BQ_ReedBack_DSGFET_Status | autoAddressNodeData.nodeSummary.DMOS_FlagSummary) << 1) | ((BQ_ReedBack_CHGFET_Status | autoAddressNodeData.nodeSummary.CMOS_FlagSummary) << 0));
 
 	TxHeader.Identifier = 0x18010749;
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
@@ -274,10 +267,10 @@ void parallel_BMS_Info()
 	HAL_Delay(1);
 
 	/********Frame 2********/
-	CAN_Tx_Data[0] = (parallelNodeCapacity >> 0) & 0xff;
-	CAN_Tx_Data[1] = (parallelNodeCapacity >> 8) & 0xff;
-	CAN_Tx_Data[2] = (parallelNodeCapacity >> 16) & 0xff;
-	CAN_Tx_Data[3] = (parallelNodeCapacity >> 24) & 0xff;
+	CAN_Tx_Data[0] = (autoAddressNodeData.nodeSummary.averageCapacity >> 0) & 0xff;
+	CAN_Tx_Data[1] = (autoAddressNodeData.nodeSummary.averageCapacity >> 8) & 0xff;
+	CAN_Tx_Data[2] = (autoAddressNodeData.nodeSummary.averageCapacity >> 16) & 0xff;
+	CAN_Tx_Data[3] = (autoAddressNodeData.nodeSummary.averageCapacity >> 24) & 0xff;
 	CAN_Tx_Data[4] = 0;
 	CAN_Tx_Data[5] = 0;
 	CAN_Tx_Data[6] = 0;
@@ -321,8 +314,9 @@ int16_t serial_CAN_Communication(int32_t loopSpeed)
 		{
 			broadcastUpdateDelayAccumulator += (broadcastUpdateDelayAccumulator == -1) ? 1 : loopSpeed;
 
-			if(broadcastUpdateDelayAccumulator >= (autoAddressNodeData.autoAddress_ID * 500))
+			if(broadcastUpdateDelayAccumulator >= 500)
 			{
+				HAL_Delay(autoAddressNodeData.autoAddress_ID + 2);
 				send_BMS_BroadcastMessageThrough_CAN();
 
 				broadcastUpdateDelayAccumulator = 0;
@@ -1458,7 +1452,7 @@ int16_t charger_CAN_Communication(void)
 			CAN_Tx_Data[0] = (CAN_chargerSetVolatge >> 8) & 0xFF;
 			CAN_Tx_Data[1] = (CAN_chargerSetVolatge & 0xFF);
 
-			if(minCellVoltage <= powerShutdown.shutdownCellVoltage)
+			if((minCellVoltage <= powerShutdown.shutdownCellVoltage) || (autoAddressNodeData.nodeSummary.minCellVoltage <= powerShutdown.shutdownCellVoltage))
 			{
 				CAN_Tx_Data[2] = (20 >> 8) & 0xFF;
 				CAN_Tx_Data[3] = (20 & 0xFF);
@@ -1483,9 +1477,12 @@ int16_t charger_CAN_Communication(void)
 			}
 
 			CAN_Tx_Data[4] = 0;
-			CAN_Tx_Data[5] = (chargeTerminationStatus == 1) ? 2 : (!BQ_ReedBack_CHGFET_Status);
-			CAN_Tx_Data[6] = (0 << 1) | (BQ_ReedBack_CHGFET_Status << 0);
-			CAN_Tx_Data[7] = (BQ_Faults.SUV_PF << 7) | (BQ_Faults.SCD_Fault << 6) | (BQ_Faults.OCD_Fault << 5) | (BQ_Faults.OCC_Fault << 4) | /*(BQ_Faults.PUV_Fault << 3) | (BQ_Faults.POV_Fault << 2) |*/ (BQ_Faults.UTC_Fault << 1) | (BQ_Faults.OTC_Fault << 0);
+			CAN_Tx_Data[5] = ((chargeTerminationStatus == 1) && (autoAddressNodeData.nodeSummary.chargeTerminationSummary == 1)) ? 2 : (!(BQ_ReedBack_CHGFET_Status || autoAddressNodeData.nodeSummary.CMOS_FlagSummary));
+			CAN_Tx_Data[6] = (0 << 1) | ((BQ_ReedBack_CHGFET_Status || autoAddressNodeData.nodeSummary.CMOS_FlagSummary) << 0);
+			CAN_Tx_Data[7] = ((BQ_Faults.SUV_PF || autoAddressNodeData.nodeSummary.faults.SUV_PF) << 7) | ((BQ_Faults.SCD_Fault || autoAddressNodeData.nodeSummary.faults.SCD_Fault) << 6) |
+					((BQ_Faults.OCD_Fault && autoAddressNodeData.nodeSummary.faults.OCD_Fault) << 5) | ((BQ_Faults.OCC_Fault && autoAddressNodeData.nodeSummary.faults.OCC_Fault) << 4) |
+					/*(BQ_Faults.PUV_Fault << 3) | (BQ_Faults.POV_Fault << 2) |*/
+					((BQ_Faults.UTC_Fault && autoAddressNodeData.nodeSummary.faults.UTC_Fault) << 1) | ((BQ_Faults.OTC_Fault && autoAddressNodeData.nodeSummary.faults.OTC_Fault) << 0);
 
 			TxHeader.Identifier = CHGR_REPEATED_DATA_EXTD_TX_ID;
 			HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
@@ -1557,9 +1554,9 @@ int16_t charger_CAN_Communication(void)
 		}
 
 		CAN_Tx_Data[4] = 0;
-		CAN_Tx_Data[5] = (chargeTerminationStatus == 1) ? 2 : (!BQ_ReedBack_CHGFET_Status);
-		CAN_Tx_Data[6] = (0 << 1) | (BQ_ReedBack_CHGFET_Status << 0);
-		CAN_Tx_Data[7] = (BQ_Faults.SUV_PF << 7) | (BQ_Faults.SCD_Fault << 6) | (BQ_Faults.OCD_Fault << 5) | (BQ_Faults.OCC_Fault << 4) | /*(BQ_Faults.PUV_Fault << 3) | (BQ_Faults.POV_Fault << 2) |*/ (BQ_Faults.UTC_Fault << 1) | (BQ_Faults.OTC_Fault << 0);
+		CAN_Tx_Data[5] = (chargeTerminationStatus == 1) ? 2 : (!(BQ_ReedBack_CHGFET_Status || PCHGFET_AllowFlag));
+		CAN_Tx_Data[6] = (0 << 1) | ((BQ_ReedBack_CHGFET_Status || PCHGFET_AllowFlag) << 0);
+		CAN_Tx_Data[7] = (BQ_Faults.SUV_PF << 7) | (BQ_Faults.SCD_Fault << 6) | (BQ_Faults.OCD_Fault << 5) | /*(BQ_Faults.OCC_Fault << 4) | (BQ_Faults.PUV_Fault << 3) | (BQ_Faults.POV_Fault << 2) |*/ (BQ_Faults.UTC_Fault << 1) | (BQ_Faults.OTC_Fault << 0);
 
 		TxHeader.Identifier = CHGR_REPEATED_DATA_EXTD_TX_ID;
 		HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);

@@ -21,6 +21,7 @@
 #include "eeprom_update.h"
 #include "m95p32_eeprom_data_retrieve_update.h"
 #include "sd_card_data_retrieve_update.h"
+#include "precharge_feature_update.h"
 
 #define UART_RX_BUFFER_SIZE			40
 
@@ -52,8 +53,10 @@ void HAL_I2C_MasterRxCpltCallback(I2C_HandleTypeDef *hi2c)
 
 
 static FDCAN_RxHeaderTypeDef RxHeader;
-
 static uint8_t RxData[8];
+
+static FDCAN_RxHeaderTypeDef RxHeader_2;
+static uint8_t RxData_2[8];
 
 static volatile int16_t chargerOutputVoltage;
 static volatile int16_t chargerOutputCurrent;
@@ -112,6 +115,8 @@ extern volatile uint8_t IgnitionKeyStatus;
 extern volatile uint8_t chargerDetectionFlag;
 extern volatile uint8_t CAN_IgnitionKeySignal;
 extern volatile uint8_t ignitionControlSignalSource;
+extern volatile uint8_t CAN_ChargeDetectSignal;
+extern volatile uint8_t chargeControlSignalSource;
 
 extern volatile uint8_t chargerConnectionStatus;
 
@@ -143,17 +148,23 @@ extern volatile uint8_t CAN_CommandRequestTransitStatus;
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
 extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
 extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
-static uint16_t temp_BMS_Address;
 
 volatile uint32_t BMS_NodeAddressRingBuffer[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
 volatile uint8_t BMS_NodeFlag[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
 volatile uint8_t BMS_NodeAddressIndex;
+
+extern volatile Struct_Auto_Address_Generic_CAN_Data autoAddressGeneric_CAN_Data;
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 /*******************Auto Addressing Section End********************/
 
 void HAL_FDCAN_ErrorCallback(FDCAN_HandleTypeDef *hfdcan)
 {
 
+}
+
+void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
+{
+	HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO1, &RxHeader_2, RxData_2);
 }
 
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
@@ -212,96 +223,23 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveAck 	= RxData[6];
 	}
 
-	if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001F2)	/*0x1801A1F2*/
+	if((autoAddressUnassigned_Rx_Data.dataLockFlag == 0) && ((RxHeader.Identifier & 0xFFF00FFF) >= 0x180001F0) && ((RxHeader.Identifier & 0xFFF00FFF) <= 0x1801A204))
 	{
-		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].CAN_ID = RxHeader.Identifier;
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].datalength = (RxHeader.DataLength >> 16);
 
-		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
-		{
-			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.nodeCapacity[temp_BMS_Address - 1] = (((int32_t)RxData[3] << 24) | ((int32_t)RxData[2] << 16) |
-						((int32_t)RxData[1] << 8) | (int32_t)RxData[0]);
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.nodeCapacity[temp_BMS_Address] = (((int32_t)RxData[3] << 24) | ((int32_t)RxData[2] << 16) |
-						((int32_t)RxData[1] << 8) | (int32_t)RxData[0]);
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
-			{
-				autoAddressUnassigned_Rx_Data.nodeCapacity[0] = (((int32_t)RxData[3] << 24) | ((int32_t)RxData[2] << 16) |
-						((int32_t)RxData[1] << 8) | (int32_t)RxData[0]);
-			}
-		}
-	}
-	else if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001FC)	/*0x1801A1FC*/
-	{
-		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[0] = RxData[0];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[1] = RxData[1];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[2] = RxData[2];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[3] = RxData[3];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[4] = RxData[4];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[5] = RxData[5];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[6] = RxData[6];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[7] = RxData[7];
 
-		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
-		{
-			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.node_BAT_Voltage[temp_BMS_Address - 1] = (((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]) * 10;
-				autoAddressUnassigned_Rx_Data.nodeCurrent[temp_BMS_Address - 1] =
-									(((uint32_t)RxData[5] << 24) | ((uint32_t)RxData[4] << 16) | ((uint32_t)RxData[3] << 8) | (uint32_t)RxData[2]);
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.node_BAT_Voltage[temp_BMS_Address] = (((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]) * 10;
-				autoAddressUnassigned_Rx_Data.nodeCurrent[temp_BMS_Address] =
-									(((uint32_t)RxData[5] << 24) | ((uint32_t)RxData[4] << 16) | ((uint32_t)RxData[3] << 8) | (uint32_t)RxData[2]);
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
-			{
-				autoAddressUnassigned_Rx_Data.node_BAT_Voltage[0] = (((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]) * 10;
-				autoAddressUnassigned_Rx_Data.nodeCurrent[0] = (((uint32_t)RxData[5] << 24) | ((uint32_t)RxData[4] << 16) | ((uint32_t)RxData[3] << 8) | (uint32_t)RxData[2]);
-			}
-		}
-	}
-	else if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001FE)	/*0x1801A1FE*/
-	{
-		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
-
-		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
-		{
-			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.node_SOC[temp_BMS_Address - 1] = RxData[4];
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.node_SOC[temp_BMS_Address] = RxData[4];
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
-			{
-				autoAddressUnassigned_Rx_Data.node_SOC[0] = RxData[4];
-			}
-		}
-	}
-	else if((RxHeader.Identifier & 0xFFF00FFF) == 0x18000201)	/*0x1801A1FC*/
-	{
-		temp_BMS_Address = (RxHeader.Identifier >> 12) & 0xFF;
-
-		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
-		{
-			if((autoAddressNodeData.masterNodeFlag == 1) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.node_CMOS_Status[temp_BMS_Address - 1] = RxData[0];
-				autoAddressUnassigned_Rx_Data.node_DMOS_Status[temp_BMS_Address - 1] = RxData[1];
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (temp_BMS_Address > 0) && (temp_BMS_Address <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT))
-			{
-				autoAddressUnassigned_Rx_Data.node_CMOS_Status[temp_BMS_Address] = RxData[0];
-				autoAddressUnassigned_Rx_Data.node_DMOS_Status[temp_BMS_Address] = RxData[1];
-			}
-			else if((autoAddressNodeData.masterNodeFlag == 0) && (autoAddressNodeData.autoAddressSlaveFlag == 1) && (temp_BMS_Address == 0x1A))
-			{
-				autoAddressUnassigned_Rx_Data.node_CMOS_Status[0] = RxData[0];
-				autoAddressUnassigned_Rx_Data.node_DMOS_Status[0] = RxData[1];
-			}
-		}
+		autoAddressGeneric_CAN_Data.totalDataReceived += (autoAddressGeneric_CAN_Data.totalDataReceived < TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH) ? 1 : 0;
+		(autoAddressGeneric_CAN_Data.receivedDataIndex < (TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH - 1)) ?
+				autoAddressGeneric_CAN_Data.receivedDataIndex++ : (autoAddressGeneric_CAN_Data.receivedDataIndex = 0);
 	}
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 	/*******************Auto Addressing Section End********************/
@@ -454,7 +392,15 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 
 		if((RxData[0] <= 1) && (RxData[2] == 1))
 		{
-			chargerDetectionFlag = RxData[3];
+			chargeControlSignalSource 		= SIGNAL_FROM_CAN_COMMAND;
+			CAN_ChargeDetectSignal 			= RxData[3] & 0x01;
+
+#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
+			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#else
+			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
+
 		}
 	}
 	/*******************Runtime Configuration Update Section End********************/
@@ -867,6 +813,8 @@ extern volatile Struct_EEPROM_Runtime_Parameter_Data EEPROM_RuntimeParameter;
 volatile uint8_t switchingStateTransitionStatus;
 static int32_t switchingStateTransitionAccumulator = -1;
 
+extern volatile Struct_PCHG_Control_Data PCHG_Control_Data;
+
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
 	if(htim->Instance == TIM1)	/*2 mSec time interval continuous timer*/
@@ -894,6 +842,28 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 
 #endif /*MICRO_SD_CARD_FEATURE_STATUS*/
 		/******SD card section End******/
+
+		if(PCHG_Control_Data.PCHG_Event_Status != PCHG_HOLD_STATE)
+		{
+			PCHG_Control_Data.PCHG_LoopSpeedAccumulator += (PCHG_Control_Data.PCHG_LoopSpeedAccumulator == -1) ? 1 : 2;
+
+//			if(PCHG_Control_Data.PCHG_LoopSpeedAccumulator >= 10)
+//			{
+//				if(PCHG_Control_Data.PCHG_Event_Status == PCHG_PENDING_ALLOW)
+//				{
+//					PCHG_Control_Data.PCHG_Event_Status = PCHG_PENDING_DONE;
+//					PCHG_Control_Data.PCHG_LoopSpeedAccumulator = 0;
+//					pendingPendSVException();
+//				}
+//			}
+		}
+
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+		if(autoAddressUnassigned_Rx_Data.dataLockFlag == 1)
+		{
+			autoAddressGeneric_CAN_Data.dataAnalysisTimeout += (autoAddressGeneric_CAN_Data.dataAnalysisTimeout == -1) ? 1 : 2;
+		}
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 	}
 
 	if(htim->Instance == TIM3)	/*80 mSec time interval single pulse timer*/
@@ -1013,6 +983,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 				maxChargerCurrent = 0;
 				chargerOutputVoltage = 0;
 				chargerOutputCurrent = 0;
+				chargerWakeUp = 0;
 
 				chargerFrameReceiveStatus = 0;
 				chargerFrameReceiveIntervalAccumulator = -1;
@@ -1133,7 +1104,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	    /****************Ignition update section end****************/
 
 	    /****************Charge connection update section start****************/
-	    if((chargerConnectionStatus == 1) && (chargerDetectionFlag == 0))
+#if 0
+	    if(((PCHG_Control_Data.CHGFET_AllowFlag == 1) || (chargerConnectionStatus == 1)) && (chargerDetectionFlag == 0))
 	    {
 	    	chargerDetectionFlag = 1;
 	    	ignition_1_Status = 0;
@@ -1143,7 +1115,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 			switchingStateTransitionStatus = 1;
 			switchingStateTransitionAccumulator = -1;
 	    }
-	    else if((chargerConnectionStatus == 0) && (chargerDetectionFlag == 1))
+	    else if(((PCHG_Control_Data.CHGFET_AllowFlag == 0) && (chargerConnectionStatus == 0)) && (chargerDetectionFlag == 1))
 	    {
 	    	chargerDetectionFlag = 0;
 
@@ -1158,7 +1130,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 			switchingStateTransitionStatus = 1;
 			switchingStateTransitionAccumulator = -1;
 	    }
-
+#endif
 	    if(switchingStateTransitionStatus == 1)
 	    {
 	    	switchingStateTransitionAccumulator += (switchingStateTransitionAccumulator == -1) ? 1 : 100;
@@ -1169,6 +1141,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	    		switchingStateTransitionAccumulator = -1;
 	    	}
 	    }
+
 	    /****************Charge connection update section end****************/
 
 		/*****IWDG timer reload section start here*****/
@@ -1302,6 +1275,16 @@ void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
 			current_DSGFET_Status = new_DSGFET_Status;
 	    }
 	}
+	else if(GPIO_Pin == CHG_DETECT_Pin)
+	{
+		chargeControlSignalSource 		= SIGNAL_FROM_GPIO_PIN;
+
+#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
+		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#else
+		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
+	}
 }
 
 extern volatile uint8_t allowPendSV_TriggerStatus;
@@ -1320,10 +1303,10 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_ENABLE)
 			HAL_TIM_Base_Start_IT(&htim3);
 #else
-			BQ_FaultAlertTriggerStatus = 1;
+			//BQ_FaultAlertTriggerStatus = 1;
 			clearAlarmStatus = 1;
-			DSG_OFF();
-			current_DSGFET_Status = DISABLE_FET;
+			//DSG_OFF();
+			//current_DSGFET_Status = DISABLE_FET;
 #endif
 		}
 	}
@@ -1368,6 +1351,16 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
 
 			current_DSGFET_Status = new_DSGFET_Status;
 	    }
+	}
+	else if(GPIO_Pin == CHG_DETECT_Pin)
+	{
+		chargeControlSignalSource 		= SIGNAL_FROM_GPIO_PIN;
+
+#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
+		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#else
+		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
 	}
 }
 /****************************** GPIO PORT related ISR callback end here *******************************/

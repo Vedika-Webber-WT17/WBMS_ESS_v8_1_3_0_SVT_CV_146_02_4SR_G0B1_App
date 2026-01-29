@@ -170,4 +170,8 @@ void analyzeThermalRunaway(int16_t maxCellTemp, int32_t loopSpeed);
 
 float exponentialSignalFilter(float presentInputSignalValue, int32_t loopSpeed);
 
+void prechargeAnalysis(int32_t inputSignal, int32_t loopSpeed);
+
+void analyse_ADC_BasedPackVoltage(void);
+
 #endif /* BOARD_DEFINE_H_ */

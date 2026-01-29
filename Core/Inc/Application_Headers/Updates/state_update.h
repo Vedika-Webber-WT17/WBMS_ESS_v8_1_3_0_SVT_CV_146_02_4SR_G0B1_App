@@ -51,7 +51,8 @@ typedef enum
 	ALERT_FAULT_STATUS			= 23,
 	CHARGE_ALLOW				= 24,
 	THERMAL_RUNAWAY				= 25,
-	SWITCH_STATE_TRANSITION		= 26
+	SWITCH_STATE_TRANSITION		= 26,
+	CFET_FAIL					= 27
 } Enum_Switch_State_BitFields;
 
 /*below enumeration indicate BMS present state*/

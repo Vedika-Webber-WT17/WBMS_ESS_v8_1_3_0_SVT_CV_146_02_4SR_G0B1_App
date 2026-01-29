@@ -19,6 +19,7 @@
 #include "bq769xx.h"
 #include "bms_auto_addressing.h"
 #include "fault_and_recovery.h"
+#include "bms_auto_addressing.h"
 
 #include "state_update.h"
 #include "charge_termination_update.h"
@@ -38,6 +39,7 @@
 #include "temperature_sensor_update.h"
 #include "m95p32_eeprom_update.h"
 #include "m95p32_eeprom_data_retrieve_update.h"
+#include "precharge_feature_update.h"
 
 /*written by @checkAndUpdate_MOSFET_InitialStatus, @readFrom_EEPROM_AndUpdate_BMS_Config and read by @readFrom_EEPROM_AndUpdate_BMS_Config, @send_BMS_DataToClientThrough_CAN, @terminalPrintFunction*/
 volatile uint16_t BMS_RestartCounter = 0;
@@ -47,6 +49,9 @@ volatile uint8_t IgnitionKeyStatus = 0;
 
 /*written by @checkAndUpdate_MOSFET_InitialStatus, @PendSV_Handler, @chargerDetection_PIN_Callback, @ignition_PIN_Callback and read by @PendSV_Handler, @chargerDetection_PIN_Callback, @ignition_PIN_Callback, @send_BMS_DataToClientThrough_CAN*/
 volatile uint8_t chargerDetectionFlag = 1;
+
+volatile uint8_t CAN_ChargeDetectSignal;
+volatile uint8_t chargeControlSignalSource = SIGNAL_FROM_CAN_COMMAND;
 
 volatile uint8_t CAN_IgnitionKeySignal;
 volatile uint8_t ignitionControlSignalSource = SIGNAL_FROM_GPIO_PIN;
@@ -284,7 +289,7 @@ volatile uint8_t IWDG_RelodeStaus;
 /*writen by @PendSV_Handler, @HAL_TIM_PeriodElapsedCallback, @HAL_GPIO_EXTI_Falling_Callback and read by @PendSV_Handler, @HAL_TIM_PeriodElapsedCallback, @HAL_GPIO_EXTI_Rising_Callback, @HAL_GPIO_EXTI_Falling_Callback*/
 volatile uint8_t BQ_FaultAlertTriggerStatus;
 
-static uint8_t COV_PreviousFault, POV_PreviousFault, OCC_PreviousFault, idleAfterChargeStatePreviousStatus;
+//static uint8_t COV_PreviousFault, POV_PreviousFault, OCC_PreviousFault, idleAfterChargeStatePreviousStatus;
 volatile uint8_t both_OFF_ControllerSide_BMS_FaultStatus = 0; /*This variable is used to turn OFF DSG MOSFET when charge related faults triggered, for 7000 mSec*/
 
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_DISABLE)
@@ -309,6 +314,11 @@ volatile Struct_User_Config_Features userConfigFeatures = {
 		.NON_CAN_ChargingFaultFeature = NON_CAN_CHARGER_FAULT_DEFAULT_STATE,
 		.cellBalancingLimitFeature = LOW_CELL_BALANCING_DEFAULT_STATE
 };
+
+static int32_t CHG_ContactorFailureAccumulator = -1;
+
+static int32_t PackPinRaw_ADC_From_AFE_TS1;
+static int32_t PackPinVoltageFrom_AFE_TS1;
 /**********extern symbol section start**********/
 extern I2C_HandleTypeDef hi2c1;
 extern UART_HandleTypeDef huart2;
@@ -372,8 +382,8 @@ extern volatile Struct_User_Config_Features userConfigFeatures;
 extern volatile uint16_t BMS_ConfigUpdateAccumulator;
 
 extern volatile uint8_t switchingStateTransitionStatus;
-extern volatile uint8_t NON_CAN_ChargerAllowFlag;
-extern volatile uint8_t CHGFET_AllowFlag;
+extern volatile Struct_PCHG_Control_Data PCHG_Control_Data;
+extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
 /**********extern symbol section end**********/
 
 int16_t start_BMS(void)
@@ -398,7 +408,7 @@ int16_t start_BMS(void)
     CAN_Initialization();
     CAN_STB_LOW();
 
-    CAN_Initialization_2();
+    CAN_2_Initialization();
     CAN_STB_2_LOW();
 #endif /*CAN_PROTOCOL_FEATURE_STATUS*/
 
@@ -473,6 +483,9 @@ int16_t start_BMS(void)
              ;
         }
 	}
+
+	PCHG_Control_Data.PCHG_LoopSpeedAccumulator = 0;
+	PCHG_Control_Data.PCHG_Event_Status = PCHG_PENDING_ALLOW;
 
 	while(1)
 	{
@@ -586,6 +599,16 @@ static void analyzeCell_1_VoltCorruption(int32_t loopSpeed)
     }
 }
 
+void analyse_ADC_BasedPackVoltage(void)
+{
+	getDataFromSubCommand(DASTATUS6, buffer, 32);
+	PackPinRaw_ADC_From_AFE_TS1	= *((int32_t *)buffer + 6);
+
+	/*91: Vout = Vin * (R1 / R1 + R2) i.e BQ_ADCVolt = PackVolt * (900K_PullUp / 900K_Pullup + 10K_PullDown)*/
+	PackPinVoltageFrom_AFE_TS1 = convertDataIntoVolt(PackPinRaw_ADC_From_AFE_TS1) * 91;
+	cellVoltageAndCurrent.PACK_PinVoltage = PackPinVoltageFrom_AFE_TS1;
+}
+
 static void cellVoltAndCurrentUpdateTask(void)
 {
 	getVoltageCurrentFromDirectCommand((Struct_BMS_CellVolt_And_Current *)&cellVoltageAndCurrent);
@@ -598,6 +621,8 @@ static void cellVoltAndCurrentUpdateTask(void)
     {
     	cellVoltageAndCurrent.CC2_Current = 0;
     }
+
+    analyse_ADC_BasedPackVoltage();
 
     if(cellVoltageAndCurrent.PACK_PinVoltage <= 300)
     {
@@ -845,8 +870,23 @@ static void faultsUpdateTask()
 		BQ_Faults.SafetyStatus = 1;
 	}
 
+	if((PCHG_Control_Data.CHGFET_AllowFlag == 0) && (PCHG_Control_Data.PCHGFET_AllowFlag == 0) && (current_CHGFET_Status == DISABLE_FET) && (BQ_Faults.CFETF_PF == 0) && (cellVoltageAndCurrent.CC2_Current >= 500))
+	{
+		CHG_ContactorFailureAccumulator += (CHG_ContactorFailureAccumulator == -1) ? 1 : BMS_LoopSpeed;
+
+		if(CHG_ContactorFailureAccumulator >= 10000)
+		{
+			BQ_Faults.CFETF_PF = 1;
+			CHG_ContactorFailureAccumulator = -1;
+		}
+	}
+	else if(CHG_ContactorFailureAccumulator > -1)
+	{
+		CHG_ContactorFailureAccumulator = -1;
+	}
+
     /*Controller implemented faults*/
-    if( (BQ_Faults.OCDL_Fault ==1) || (BQ_Faults.SCDL_Fault == 1) )
+    if( (BQ_Faults.OCDL_Fault ==1) || (BQ_Faults.SCDL_Fault == 1) || (BQ_Faults.CFETF_PF == 1))
     {
         BQ_Faults.PermanentFail = 1;
         BQ_Faults.SCDL_PF = BQ_Faults.SCDL_Fault;
@@ -858,6 +898,7 @@ static void faultsUpdateTask()
         BQ_Faults.OCDL_PF = BQ_Faults.OCDL_Fault;
     }
 
+#if 0
     if(((BQ_Faults.COV_Fault == 1) && (BQ_Faults.COV_Fault != COV_PreviousFault)) || ((BQ_Faults.POV_Fault == 1) && (BQ_Faults.POV_Fault != POV_PreviousFault)) ||
 		((BQ_Faults.OCC_Fault == 1) && (BQ_Faults.OCC_Fault != OCC_PreviousFault)) || ((BMS_PresentStateStatus.presentStateStatus == IDLE_AFTER_CHG_STATE) && (BMS_PresentStateStatus.presentStateStatus != idleAfterChargeStatePreviousStatus)))
     {
@@ -876,10 +917,13 @@ static void faultsUpdateTask()
     	OCC_PreviousFault						= BQ_Faults.OCC_Fault;
     	idleAfterChargeStatePreviousStatus		= BMS_PresentStateStatus.presentStateStatus;
     }
+#endif
 }
 
 static void outputControlUpdateTask()
 {
+	prechargeAnalysis(cellVoltageAndCurrent.CC2_Current, PCHG_Control_Data.PCHG_LoopSpeedAccumulator);
+
 #if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
 			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #else
@@ -889,9 +933,11 @@ static void outputControlUpdateTask()
     IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
 
     chargeRelatedFaultStatus = ((BQ_Faults.POV_Fault == 1) || (BQ_Faults.COV_Fault == 1) || (BQ_Faults.OTC_Fault == 1) ||
-    		(BQ_Faults.OTF_Fault == 1) || (BQ_Faults.UTF_Fault == 1) || (BQ_Faults.UTC_Fault == 1) || (BQ_Faults.OCC_Fault == 1) || (thermalRunawayStatus == 1) || (highTemperatureAlarmStatus == 1) || (BQ_Faults.reverseCurrentFault == 1));
+    		(BQ_Faults.OTF_Fault == 1) || (BQ_Faults.UTF_Fault == 1) || (BQ_Faults.UTC_Fault == 1) || (BQ_Faults.OCC_Fault == 1) || (thermalRunawayStatus == 1) ||
+			(highTemperatureAlarmStatus == 1) || (BQ_Faults.reverseCurrentFault == 1) || (BQ_Faults.CFETF_PF == 1));
     dischargeRelatedFaultStatus = ((BQ_Faults.PUV_Fault == 1) || (BQ_Faults.CUV_Fault == 1) || (BQ_Faults.OTD_Fault == 1) || (BQ_Faults.OTF_Fault == 1) ||
-    		(BQ_Faults.UTF_Fault == 1) || (BQ_Faults.UTD_Fault == 1) || (BQ_Faults.OCD_Fault == 1) || (thermalRunawayStatus == 1)  || (highTemperatureAlarmStatus == 1) || (BQ_Faults.reverseCurrentFault == 1));
+    		(BQ_Faults.UTF_Fault == 1) || (BQ_Faults.UTD_Fault == 1) || (BQ_Faults.OCD_Fault == 1) || (thermalRunawayStatus == 1)  || (highTemperatureAlarmStatus == 1) ||
+			(BQ_Faults.reverseCurrentFault == 1) || (BQ_Faults.CFETF_PF == 1));
 
     /*FET status is forcefully checked, to avoid a bug in the code due to which DSGFET is turned OFF without any fault*/
     if((dischargeRelatedFaultStatus == 0) && (BQ_Faults.SCD_Fault == 0) && (BQ_Faults.OTINT_Fault == 0) && (BQ_Faults.PermanentFail == 0) && (BQ_ReedBack_DSGFET_Status == 0))
@@ -915,8 +961,8 @@ static void outputControlUpdateTask()
     }
 
 	/*here bitwise operator is used to determine any change in the state*/
-	switchState = ((switchingStateTransitionStatus << SWITCH_STATE_TRANSITION) | ((thermalRunawayStatus || highTemperatureAlarmStatus) << THERMAL_RUNAWAY) | (chargeAllowStatus << CHARGE_ALLOW)| (BQ_FaultAlertTriggerStatus << ALERT_FAULT_STATUS) |
-			(BQ_Faults.reverseCurrentFault << REVERSE_CURRENT_FLOW) | ((CHGFET_AllowFlag || chargerDetectionFlag) << CHG_DETECTION) |
+	switchState = ((BQ_Faults.CFETF_PF << CFET_FAIL) | (switchingStateTransitionStatus << SWITCH_STATE_TRANSITION) | ((thermalRunawayStatus || highTemperatureAlarmStatus) << THERMAL_RUNAWAY) | (chargeAllowStatus << CHARGE_ALLOW)| (BQ_FaultAlertTriggerStatus << ALERT_FAULT_STATUS) |
+			(BQ_Faults.reverseCurrentFault << REVERSE_CURRENT_FLOW) | ((PCHG_Control_Data.CHGFET_AllowFlag /*|| chargerDetectionFlag*/) << CHG_DETECTION) |
 		(userExitConfigUpdateModeRequest << USER_CONFIG_UPDATE_MODE_REQUEST) | (regenerationCurrentAllowStatus << REGENERATION_ALLOW) | (BQ_Faults.OCC_Fault << OCC_FAULT) | (BQ_Faults.UTF_Fault << UTF_FAULT) | (BQ_Faults.PUV_Fault<< PUV_FAULT) | (BQ_Faults.POV_Fault << POV_FAULT) |
 		(bodyDiodeProtectionStatus.discharge_FET_BodyDiodeProtectionStatus << DSG_FET_BODY_DIODE_PROT) | (bodyDiodeProtectionStatus.charge_FET_BodyDiodeProtectionStatus << CHG_FET_BODY_DIODE_PROT) |
 		( (BMS_PresentStateStatus.presentStateStatus == IDLE_STATE) ? (1 << SWTCH_STATE_IDLE) : (0 << SWTCH_STATE_IDLE) ) |
@@ -937,7 +983,7 @@ static void outputControlUpdateTask()
         }
 
 		/*check any charge based fault is not triggered and hardware switch is turn ON, then switch ON the charge MOSFET*/
-		if((CHGFET_AllowFlag == 1) && (chargerDetectionFlag == 1) && (chargeRelatedFaultStatus != 1) && (BMS_PresentStateStatus.presentStateStatus != IDLE_AFTER_CHG_STATE))
+		if((PCHG_Control_Data.CHGFET_AllowFlag == 1) /*&& (chargerDetectionFlag == 1)*/ && (chargeRelatedFaultStatus != 1) && (BMS_PresentStateStatus.presentStateStatus != IDLE_AFTER_CHG_STATE))
 		{
 			new_CHGFET_Status = ENABLE_FET;
 		}
@@ -1051,7 +1097,7 @@ static void serialCommunicationUpdateTask()
 #endif /*M95P32_EEPROM_FEATURE_STATUS*/
 
     /*I2C error handling section start*/
-    if(HAL_I2C_GetError(&hi2c1) == HAL_I2C_STATE_ERROR)
+	if(hi2c1.ErrorCode != HAL_I2C_ERROR_NONE)
     {
         HAL_I2C_Master_Abort_IT(&hi2c1, SLAVE_ADDRESS);
         HAL_I2C_DeInit(&hi2c1);
@@ -1071,7 +1117,9 @@ static void serialCommunicationUpdateTask()
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
     BMS_AddressInitizationControl(BMS_LoopSpeed);
 
-    NON_CAN_ChargerLogicAnalysis(BMS_LoopSpeed);
+    analyseGeneric_CAN_Data(BMS_LoopSpeed);
+
+    //NON_CAN_ChargerLogicAnalysis(BMS_LoopSpeed);
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 #if (OLED_DISPLAY_FEATURE_STATUS == FEATURE_ENABLE)
@@ -1080,6 +1128,11 @@ static void serialCommunicationUpdateTask()
 #endif /*OLED_DISPLAY_FEATURE_STATUS*/
 
 }
+
+//void PendSV_Handler(void)
+//{
+//	prechargeAnalysis(cellVoltageAndCurrent.CC2_Current, 10);
+//}
 
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_ENABLE)
 void PendSV_Handler(void)
@@ -1095,6 +1148,7 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 #endif
 	{
 		HEART_BEAT_ON();
+		//TODO: 0 mSec
 
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_DISABLE)
 		loopTimeCompensationAccumulator = 0;
@@ -1104,6 +1158,9 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 
 		if((buffer[0] != (uint8_t)PRODUCTION_DATA_INTIGRITY) || (firmwareUpdateRequestStatus == 1))
 		{
+			PCHG_Control_Data.PCHGFET_AllowFlag = 0;
+			PCHG_HW_Control(BMS_LoopSpeed);
+
 //			if(firmwareUpdateRequestStatus == 1)
 //			{
 //				CAN_Based_RestartCommandFlag = 1;
@@ -1116,7 +1173,7 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		}
 
 		permanentFailAndSafetyStatus_LED_And_Buzzer_Indication((Struct_BQ769xx_Faults *)&BQ_Faults);
-
+		//TODO: 7 mSec
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_ENABLE)
 		/*LPIT based Loop speed decide*/
         BMS_LoopSpeed = BQ_AlertTimeoutAccumulator;
@@ -1132,15 +1189,30 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 #endif
 
 		cellVoltAndCurrentUpdateTask();
+		//TODO: 7 mSec + 4.82 mSec
 
 		BMS_StateUpdateTask();
 
 		cellBalancingUpdateTask();
 
 #if (CC_CV_LOOP_FEATURE == FEATURE_ENABLE)
-		charger_MaxCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(maxCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MaxCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MaxCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+		if(autoAddressNodeData.nodeSummary.maxCellVoltage > maxCellVoltage)
+		{
+			charger_MaxCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(maxCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MaxCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MaxCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+		}
+		else
+		{
+			charger_MaxCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(autoAddressNodeData.nodeSummary.maxCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MaxCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MaxCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+		}
 
-		charger_MinCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(minCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MinCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MinCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+		if(autoAddressNodeData.nodeSummary.minCellVoltage > minCellVoltage)
+		{
+			charger_MinCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(minCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MinCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MinCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+		}
+		else
+		{
+			charger_MinCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(autoAddressNodeData.nodeSummary.minCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MinCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MinCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+		}
 
 		charger_CV_SetCurrent = (charger_MaxCell_CV_SetCurrent <= charger_MinCell_CV_SetCurrent) ? charger_MaxCell_CV_SetCurrent : charger_MinCell_CV_SetCurrent;
 #endif /*CC_CV_LOOP_FEATURE*/
@@ -1148,9 +1220,10 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 #if (BODY_DIODE_FEATURE_STATUS == FEATURE_ENABLE)
 		analyseBodyDiodeProtection(cellVoltageAndCurrent.CC2_Current, (Struct_FET_Body_Diode_Protection_Status *)&bodyDiodeProtectionStatus, BMS_LoopSpeed);
 #endif /*BODY_DIODE_FEATURE_STATUS*/
+		//TODO: 7 mSec + 4.82 mSec + 1.58 mSec
 
 		read_BQ_TemperatureAndUpdateFaults((Struct_Tempearature_In_Celsius *)&temperatureInCelsius, (Struct_BQ769xx_Faults *)&BQ_Faults, cellVoltageAndCurrent.CC2_Current, BMS_LoopSpeed);
-
+		//TODO: 7 mSec + 4.82 mSec + 1.58 mSec + 14.7 mSec
 		/*Read FET status from AFE to transmit through CAN bus and send through user command request.*/
 		readWithDirectCommand(FET_STATUS, buffer, 1);
 		BQ_ReedBack_CHGFET_Status = ( (buffer[0] >> 0) & 0x1 );
@@ -1159,6 +1232,7 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		analyzeRegenerationCurrent(cellVoltageAndCurrent.CC2_Current, BMS_LoopSpeed);
 
 		faultsUpdateTask();
+		//TODO: 7 mSec + 4.82 mSec + 1.58 mSec + 14.7 mSec + 4.3 mSec
 
 		getDataFromSubCommand(DASTATUS6, buffer, 4);						/*read the accumulated charge from BQ*/
 
@@ -1174,12 +1248,14 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
         	cycleCount_EEPROM_UpdateStatus = 0;
         }
 
+		//TODO: 7 mSec + 4.82 mSec + 1.58 mSec + 14.7 mSec + 4.3 mSec + 8.16 mSec
+
         serialCommunicationUpdateTask();
 
 #if (CHARGE_ALLOW_ON_DURATION != 0)
 		chargeAllowStatus = chargeAllowAnalyze(chargeAllowStatus, cellVoltageAndCurrent.CC2_Current, BMS_LoopSpeed);
 #endif
-
+		//TODO: 7 mSec + 4.82 mSec + 1.58 mSec + 14.7 mSec + 4.3 mSec + 8.16 mSec + 68.45 mSec
 		outputControlUpdateTask();
 
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_DISABLE)
@@ -1191,8 +1267,18 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 
 		HEART_BEAT_OFF();
 
-		HAL_Delay((BMS_LoopSpeed > loopTimeCompensationAccumulator) ? (BMS_LoopSpeed - loopTimeCompensationAccumulator) : 0);
+//		HAL_Delay((BMS_LoopSpeed > loopTimeCompensationAccumulator) ? (BMS_LoopSpeed - loopTimeCompensationAccumulator) : 0);
+//		loopTimeCompensationAccumulator = 0;
+
+		for(; loopTimeCompensationAccumulator < BMS_LoopSpeed; )
+		{
+			prechargeAnalysis(cellVoltageAndCurrent.CC2_Current, PCHG_Control_Data.PCHG_LoopSpeedAccumulator);
+
+			HAL_Delay((BMS_LoopSpeed - loopTimeCompensationAccumulator > 100) ? 100: (BMS_LoopSpeed - loopTimeCompensationAccumulator));
+		}
 		loopTimeCompensationAccumulator = 0;
+
+
 #else
 		writeWithDirectCommand(ALARM_STATUS, 0xFFFF);			/*Clear Alarm status*/
 		HEART_BEAT_OFF();
