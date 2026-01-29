@@ -187,3 +187,17 @@ HW:54, SW:7.1.1.6.S, CV:0.19.12.0.5
 4. Current control loop frequency is set to 100 mSec interval (during BMS operation, it can exceed up to 110 mSec).
 5. If BMS restart command is sent, PDSG control will be disabled.
 
+HW:54, SW:7.1.1.6.S, CV:0.19.12.0.5
+-----------------------------------
+1. Firmware reference is taken from 0.19.12.0.5.
+
+HW:54, SW:8.0.0.6.S, CV:0.19.43.0.0
+-----------------------------------
+1. Firmware reference is taken from 0.19.12.0.6.
+2. New microcontroller STM32G0B1CC is implemented with 256 KB flash memory.
+3. Auto addressing is enabled (using single CAN node i.e. CAN IC-1).
+4. Node data summary is added inside the driver to make it simpler to integrate with other architecture.
+5. Generic CAN data analysis is introduced to off-load the task from CAN ISR.
+6. In case of no current flows during current limiting circuit activation state, current limiting duty is limited to 30% to avoid surge current from other node.
+7. Long file name option is disabled for SD card HAL driver.
+8. NON-CAN charge allow logic is disabled (as in ESS architecture charging & discharging will be in continuously happened).

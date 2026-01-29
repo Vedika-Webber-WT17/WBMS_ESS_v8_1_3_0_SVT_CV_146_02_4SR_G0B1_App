@@ -42,8 +42,7 @@ status_t checkStatusUsingDirtydelay(uint8_t I2C_Instance, uint32_t loopCounts, u
 		{
 			return STATUS_SUCCESS;
 		}
-		else if((I2C_TransferStatus == (status_t)HAL_I2C_STATE_RESET) || (I2C_TransferStatus == (status_t)HAL_I2C_STATE_TIMEOUT) ||
-				(I2C_TransferStatus == (status_t)HAL_I2C_STATE_ERROR) )
+		else if((I2C_TransferStatus == (status_t)HAL_I2C_STATE_RESET) || (hi2c1.ErrorCode != HAL_I2C_ERROR_NONE))
 		{
 			return STATUS_ERROR;
 		}

@@ -7,7 +7,7 @@
   ******************************************************************************
   * @attention
   *
-  * Copyright (c) 2022 STMicroelectronics.
+  * Copyright (c) 2026 STMicroelectronics.
   * All rights reserved.
   *
   * This software is licensed under terms that can be found in the LICENSE file
@@ -101,8 +101,8 @@ void Error_Handler(void);
 #define LDO_Control_GPIO_Port GPIOA
 #define BUZZER_Pin GPIO_PIN_15
 #define BUZZER_GPIO_Port GPIOA
-#define DCAN1_RX_DBG_Pin GPIO_PIN_0
-#define DCAN1_RX_DBG_GPIO_Port GPIOD
+#define FDCAN1_RX_DBG_Pin GPIO_PIN_0
+#define FDCAN1_RX_DBG_GPIO_Port GPIOD
 #define FDCAN1_TX_DBG_Pin GPIO_PIN_1
 #define FDCAN1_TX_DBG_GPIO_Port GPIOD
 #define USART5_RX_RS485_Pin GPIO_PIN_2
@@ -121,6 +121,7 @@ void Error_Handler(void);
 #define ALERT_Pin GPIO_PIN_9
 #define ALERT_GPIO_Port GPIOB
 #define ALERT_EXTI_IRQn EXTI4_15_IRQn
+
 /* USER CODE BEGIN Private defines */
 
 /* USER CODE END Private defines */

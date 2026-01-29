@@ -10,12 +10,19 @@
 
 #include <stdint.h>
 
-#define AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT			4
+#include "bms_config.h"
+
+#define AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT			(5 - 1)		/*As itself is 1 node, so we need to exclude it in counting*/
 #define AUTO_ADDRESS_STATE_CHANGE_DURATION			15000		/*In mSec*/
+
+#define TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH		100			/*In count*/
+#define AUTO_ADDRESS_GENERIC_DATA_ANALYSIS_TIMEOUT	50			/*In mSec*/
 
 #ifndef __weak
 #define __weak   __attribute__((weak))
 #endif /* __weak */
+
+
 
 typedef enum
 {
@@ -23,6 +30,68 @@ typedef enum
 	ADDRESSING_PROCESS,
 	ADDRESSING_COMPLETED
 }Enum_Auto_Addressing_State;
+
+typedef struct
+{
+	uint8_t COV_Fault;
+	uint8_t CUV_Fault;
+	uint8_t OCD_Fault;
+	uint8_t OCDL_Fault;
+	uint8_t OCC_Fault;
+	uint8_t SCD_Fault;
+	uint8_t SCDL_Fault;
+
+	uint8_t OTF_Fault;
+	uint8_t UTF_Fault;
+	uint8_t OTINT_Fault;
+	uint8_t OTD_Fault;
+	uint8_t OTC_Fault;
+	uint8_t UTINT_Fault;
+	uint8_t UTD_Fault;
+	uint8_t UTC_Fault;
+    uint8_t reverseCurrentFault;
+
+	uint8_t SUV_PF;
+	uint8_t SOV_PF;
+	uint8_t CFETF_PF;
+	uint8_t DFETF_PF;
+	uint8_t SCDL_PF;
+    uint8_t OCDL_PF;    /*Controller implemented permanent fail*/
+
+    uint8_t POV_Fault;
+    uint8_t PUV_Fault;
+
+} Struct_Node_Faults;
+
+typedef struct
+{
+	int32_t availableCapacity;
+
+	int32_t BAT_Voltage;
+	int32_t current;
+
+	int16_t maxCellVoltage;
+	int16_t minCellVoltage;
+
+	uint8_t SOC;
+
+	uint8_t ignitionKeyStatus;
+	uint8_t chargeTerminationStatus;
+	uint8_t chargeDetectStatus;
+
+	int8_t cellTemperature[TOTAL_TEMP_SENSOR - 1];
+	int8_t AFE_Temperature;
+	int8_t MOSFET_Temperature;
+
+	uint8_t CMOS_Status;
+	uint8_t DMOS_Status;
+	Struct_Node_Faults nodeFaults;
+	uint8_t safetyFaultStatus;
+	uint8_t permanentFaultStatus;
+	uint16_t safetyFaultBits;
+	uint16_t permanentFaultBits;
+
+}Struct_NodeData;
 
 typedef struct
 {
@@ -35,13 +104,7 @@ typedef struct
 	uint8_t nodeConnectionFlag[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
 	int32_t nodeConnectionTimeout[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
 
-	int32_t node_BAT_Voltage[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
-	int32_t nodeCurrent[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
-	uint8_t node_CMOS_Status[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
-	uint8_t node_DMOS_Status[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
-
-	int32_t nodeCapacity[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
-	uint8_t node_SOC[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
+	Struct_NodeData nodeData[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
 
 	uint8_t autoAddressRequestMasterSerialNumber;
 	uint8_t autoAddressRequestFromMasterFlag;
@@ -53,6 +116,37 @@ typedef struct
 
 	uint8_t dataLockFlag;
 }Struct_Auto_Address_Unassigned_Rx_Data;
+
+typedef struct
+{
+	int32_t averageCapacity;
+
+	int32_t max_BAT_Voltge;
+	int32_t min_BAT_Voltge;
+	int32_t max_BAT_Current;
+	int32_t min_BAT_Current;
+	int32_t average_BAT_Voltge;
+	int32_t average_BAT_Current;
+
+	int16_t maxCellVoltage;
+	int16_t minCellVoltage;
+
+	uint8_t average_SOC;
+
+	uint8_t chargeTerminationSummary;
+
+	int8_t maxCellTemperature;
+	int8_t minCellTemperature;
+	int8_t max_AFE_Temperature;
+	int8_t max_MOSFET_Temperature;
+
+	uint8_t CMOS_FlagSummary;
+	uint8_t DMOS_FlagSummary;
+
+	Struct_Node_Faults faults;
+	uint8_t allNodeSafetyFault;
+	uint8_t anyNodepermanentFault;
+}Struct_NodeSummary;
 
 typedef struct
 {
@@ -73,7 +167,26 @@ typedef struct
 
 	uint8_t nodeDetectionFlag;
 
+	Struct_NodeSummary nodeSummary;
+
 }Struct_Auto_Address_Node_Data;
+
+typedef struct
+{
+	uint32_t CAN_ID;
+	uint8_t data[8];
+	uint32_t timeStamp;
+	uint8_t datalength;
+}Struct_Auto_Address_CAN_Data_Buffer;
+
+typedef struct
+{
+	Struct_Auto_Address_CAN_Data_Buffer  CAN_DataBuffer[TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH];
+	uint16_t totalDataReceived;
+	uint16_t receivedDataIndex;
+	uint16_t transmitDataIndex;
+	int32_t dataAnalysisTimeout;
+}Struct_Auto_Address_Generic_CAN_Data;
 
 __weak void sendNodeChangeRequest(uint32_t BMS_Node_ID, uint8_t assigned_ID);
 __weak void sendNodeChangeResponse(uint32_t BMS_Node_ID, uint8_t requested_ID, uint8_t response);
@@ -83,5 +196,6 @@ uint8_t BMS_AddressInitizationControl(int32_t loopSpeed);
 void masterNodeanalysis(int32_t loopSpeed);
 void sort_BMS_NodesInAscendingOrder(void);
 void NON_CAN_ChargerLogicAnalysis(int32_t loopSpeed);
+void analyseGeneric_CAN_Data(int32_t loopSpeed);
 
 #endif /* DRIVERS_BMS_AUTOADDRESSING_BMS_AUTO_ADDRESSING_H_ */

@@ -12,8 +12,8 @@
 
 /*EEEPROM: Emulated electronically erasable programmable read-only memory*/
 
-#define EEEPROM_END_ADDRESS       					0x0801FFFFU
-#define EEEPROM_START_ADDRESS     					0x0801F000U		//0x0801F800U
+#define EEEPROM_END_ADDRESS       					0x0803FFFFU
+#define EEEPROM_START_ADDRESS     					0x0803F000U		//0x0803F800U
 #define EEEPROM_TOTAL_SIZE        					4096U           /*BYTE*/
 
 #define EEEPROM_PAGE_SIZE         					2048U           /*BYTE*/
@@ -33,7 +33,7 @@
 
 /*EEPROM Section 1 start*/
 #define EEEPROM_SEC_1_END							(EEEPROM_END_ADDRESS)
-#define EEEPROM_SEC_1_START							0x0801F800U
+#define EEEPROM_SEC_1_START							0x0803F800U
 
 #define EEEPROM_USER_CONFIG_SECTION_START     		(EEEPROM_SEC_1_START)    /*512 byte*/
 #define EEEPROM_USER_CONFIG_SECTION_END       		(EEEPROM_USER_CONFIG_SECTION_START + (8 * EEEPROM_SOFTWARE_SUB_PAGE_SIZE) - 1)

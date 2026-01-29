@@ -12,17 +12,17 @@
 /******************BMS Version Info******************/
 #define BMS_HW_VERSION							54				/*2 Byte*/
 
-#define BMS_SW_VERSION_MAJOR					7				/*1 Byte*/
-#define BMS_SW_VERSION_MINOR					1				/*1 Byte*/
-#define BMS_SW_VERSION_PATCH					1				/*2 Byte*/	/*Bug Fix Count*/
+#define BMS_SW_VERSION_MAJOR					8				/*1 Byte*/
+#define BMS_SW_VERSION_MINOR					0				/*1 Byte*/
+#define BMS_SW_VERSION_PATCH					0				/*2 Byte*/	/*Bug Fix Count*/
 #define BMS_SW_VERSION_FEATURE					6				/*1 Byte*/
 #define BMS_SW_VERSION_STATUS					'S'				/*1 Byte*/	/*s: Stable, D: Developing Stage*/
 
 #define CLIENT_UNQ_NUMBER						0 								/*2 Byte, Each client has a unique number assigned by Webber*/
 #define BMS_SERIES								19 								/*1 Byte*/
-#define BMS_SOFTWARE_UPDATE						12//42								/*2 Byte*/
+#define BMS_SOFTWARE_UPDATE						43								/*2 Byte*/
 #define BMS_CONFIG_MODIFY_COUNT					0 								/*1 Byte*/
-#define BMS_FIRMWARE_MINOR_UPDATE				6//0								/*1 Byte*/
+#define BMS_FIRMWARE_MINOR_UPDATE				0								/*1 Byte*/
 
 /******************Battery Pack Config******************/
 #define BMS_MAX_CELL_CAPACITY					16
@@ -34,7 +34,7 @@
 #define CHARGE_CURRENT_THRESHOLD 				100 							/*In mAmp*/
 #define DISCHARGE_CURRENT_THRESHOLD 			-250							/*In mAmp*/
 
-#define IDLE_AFTR_CHG_TO_IDLE_VOLT_BASED_SWITCH	3800							/*In mVolt*/ 	/*LFP = 3250, NMC = 3800*/
+#define IDLE_AFTR_CHG_TO_IDLE_VOLT_BASED_SWITCH	3250							/*In mVolt*/ 	/*LFP = 3250, NMC = 3800*/
 
 /*****************BMS current rating***************/
 #define CURRENT_CONTACTOR						0
@@ -85,7 +85,7 @@
 #define PUV_DOD_CONTROL_FAULT_RECOVERY_DELAY_2		90000   						/*In mSec*/
 
 /******************Over Current protection Macros******************/
-#define	OCC_L1_FAULT_THRESHOLD					10000							/*In mAmp*/
+#define	OCC_L1_FAULT_THRESHOLD					60000							/*In mAmp*/
 #define	OCC_L1_FAULT_TRIGGER_DELAY				30000							/*In mSec*/
 #define OCC_L1_FAULT_RECOVERY_THRSHLD_1			CHARGE_CURRENT_THRESHOLD		/*In mAmp*/
 #define OCC_L1_FAULT_RECOVERY_DELAY_1			90000   						/*In mSec*/		//1.5 min
@@ -177,7 +177,7 @@
 #define CELL_BALANCE_LIMIT_FEATURE				FEATURE_ENABLE
 #define CELL_VOLTAGE_FILTER_FEATURE				FEATURE_ENABLE
 #define TEMPERATURE_SENSOR_FILTER_FEATURE		FEATURE_ENABLE
-#define PARALLEL_BMS_AUTO_ADDRESSING_FEATURE	FEATURE_DISABLE//FEATURE_ENABLE
+#define PARALLEL_BMS_AUTO_ADDRESSING_FEATURE	FEATURE_ENABLE
 
 #define NON_CAN_CHARGER_FAULT_DEFAULT_STATE		FEATURE_DEFAULT_STATE_DISABLE
 #define DOD_CONTROL_DEFAULT_STATE				FEATURE_DEFAULT_STATE_DISABLE
@@ -327,6 +327,6 @@
 #define CORE_RUN_MODE_BQ_SLEEP_LOOP_SPEED		1000							/*In mSec*/
 
 /*****************Terminal Print related Macros***************/
-#define TERMINAL_PRINT_DELAY 					500//1000							/*In mSec*/
+#define TERMINAL_PRINT_DELAY 					1000							/*In mSec*/
 
 #endif /* BMS_CONFIG_H_ */

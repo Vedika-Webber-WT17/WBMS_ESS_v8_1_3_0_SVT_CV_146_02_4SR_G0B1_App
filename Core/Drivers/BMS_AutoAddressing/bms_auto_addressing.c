@@ -25,12 +25,14 @@ volatile Struct_Auto_Address_Node_Data	autoAddressNodeData =
 				.masterNodeRemoveAccumulator			= -1
 		};
 
-
+/*Extern section start*/
 extern volatile uint32_t user_BMS_SerialNumber;
 
 extern volatile uint32_t BMS_NodeAddressRingBuffer[];
 extern volatile uint8_t BMS_NodeFlag[];
+/*Extern section end*/
 
+/*Function definition section start*/
 static void analyseUnique_ID(void)
 {
 	//uint8_t weakNodeDetectionFlag = 0;
@@ -42,7 +44,7 @@ static void analyseUnique_ID(void)
 			{
 				for(uint8_t count2 = 0; count2 < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count2++)
 				{
-					if(autoAddressUnassigned_Rx_Data.nodeSerialNumber[count] == BMS_NodeAddressRingBuffer[count2])
+					if((autoAddressUnassigned_Rx_Data.nodeSerialNumber[count] == BMS_NodeAddressRingBuffer[count2]) && (BMS_NodeAddressRingBuffer[count2] != 0))
 					{
 						//weakNodeDetectionFlag = 1;
 						autoAddressUnassigned_Rx_Data.tempNodeSerialNumber = BMS_NodeAddressRingBuffer[count2];
@@ -161,12 +163,7 @@ uint8_t BMS_InitialNodeDetect(int32_t loopSpeed)
 					autoAddressUnassigned_Rx_Data.nodeCount--;
 					autoAddressNodeData.ID_UpdateResponse[count] 				= 0;
 
-					autoAddressUnassigned_Rx_Data.node_BAT_Voltage[count] 		= 0;
-					autoAddressUnassigned_Rx_Data.nodeCurrent[count]			= 0;
-					autoAddressUnassigned_Rx_Data.node_CMOS_Status[count] 		= 0;
-					autoAddressUnassigned_Rx_Data.node_DMOS_Status[count] 		= 0;
-					autoAddressUnassigned_Rx_Data.nodeCapacity[count] 			= 0;
-					autoAddressUnassigned_Rx_Data.node_SOC[count] 				= 0;
+					WEC_STD_Library_memset((void *)&autoAddressUnassigned_Rx_Data.nodeData[count], 0, sizeof(autoAddressUnassigned_Rx_Data.nodeData[count]));
 
 					sort_BMS_NodesInAscendingOrder();
 				}
@@ -202,12 +199,7 @@ uint8_t BMS_InitialNodeDetect(int32_t loopSpeed)
 			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeConnectionFlag, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeConnectionFlag));
 			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeSerialNumber, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeSerialNumber));
 			WEC_STD_Library_memset((void *)autoAddressNodeData.ID_UpdateResponse, 0, sizeof(autoAddressNodeData.ID_UpdateResponse));
-			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_BAT_Voltage, 0, sizeof(autoAddressUnassigned_Rx_Data.node_BAT_Voltage));
-			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeCurrent, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeCurrent));
-			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_CMOS_Status, 0, sizeof(autoAddressUnassigned_Rx_Data.node_CMOS_Status));
-			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_DMOS_Status, 0, sizeof(autoAddressUnassigned_Rx_Data.node_DMOS_Status));
-			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeCapacity, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeCapacity));
-			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_SOC, 0, sizeof(autoAddressUnassigned_Rx_Data.node_SOC));
+			WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeData, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeData));
 		}
 	}
 
@@ -257,12 +249,7 @@ void sort_BMS_NodesInAscendingOrder(void)
 		}
 	}
 
-	WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_BAT_Voltage, 0, sizeof(autoAddressUnassigned_Rx_Data.node_BAT_Voltage));
-	WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeCurrent, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeCurrent));
-	WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_CMOS_Status, 0, sizeof(autoAddressUnassigned_Rx_Data.node_CMOS_Status));
-	WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_DMOS_Status, 0, sizeof(autoAddressUnassigned_Rx_Data.node_DMOS_Status));
-	WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeCapacity, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeCapacity));
-	WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.node_SOC, 0, sizeof(autoAddressUnassigned_Rx_Data.node_SOC));
+	WEC_STD_Library_memset((void *)autoAddressUnassigned_Rx_Data.nodeData, 0, sizeof(autoAddressUnassigned_Rx_Data.nodeData));
 
 	WEC_STD_Library_memset((void *)autoAddressNodeData.ID_UpdateResponse, 0, sizeof(autoAddressNodeData.ID_UpdateResponse));
 }
@@ -375,5 +362,6 @@ uint8_t BMS_AddressInitizationControl(int32_t loopSpeed)
 
 	return 0;
 }
+/*Function definition section end*/
 
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/

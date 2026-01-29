@@ -177,3 +177,21 @@
 
 8\. Commit from 0.19.12.0.0 to 0.19.12.0.5 are summarised in this commit.
 
+## HW:54, SW:7.1.1.6.S, CV:0.19.12.0.6
+
+1\. Parameters are changed from NMC to LFP.
+
+## HW:54, SW:8.0.0.6.S, CV:0.19.43.0.0
+
+1\. OCC L1 is changed from 10 A to 60 A (for testing it was kept 10A).
+
+2\. In auto addressing 'zero serial number node' detection bug is fixed (once zero node was added, it was unable to remove it).
+
+3\. Additional data is added from node BMS i.e. all faults, cell temperature etc.
+
+4\. In CAN charger, all BMS node data summary are added.
+
+5\. NON-CAN CMOS enable during auto addressing logic enabled, bug is fixed.
+
+6\. Both MOSFET OFF during charge related fault is disabled, as this BMS will be used for ESS application.
+
