@@ -201,3 +201,15 @@ HW:54, SW:8.0.0.6.S, CV:0.19.43.0.0
 6. In case of no current flows during current limiting circuit activation state, current limiting duty is limited to 30% to avoid surge current from other node.
 7. Long file name option is disabled for SD card HAL driver.
 8. NON-CAN charge allow logic is disabled (as in ESS architecture charging & discharging will be in continuously happened).
+
+HW:54, SW:8.1.0.6.S, CV:0.19.43.0.1
+-----------------------------------
+1. Firmware reference is taken from 0.19.43.0.0.
+2. In parallel CAN node, new CAN matrix with less IDs are implemented.
+3. In parallel node ID, additional data are transmitted (total node, master flag, slave flag etc.).
+4. All the basic activity of BMS  like own data transmit, FOTA, configuration is done using CAN 1.
+5. As we have two CAN node, if we connect the CAN charger with any BMS, it will communicate and start charging the BMS.
+6. ESS specific info is sent on CAN 1 (current limiting information).
+7. Pre-charge flag is integrated in CAN based charger.
+8. RS485 raw data filter is added with 115200 bps.
+

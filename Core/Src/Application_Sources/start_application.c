@@ -322,6 +322,7 @@ static int32_t PackPinVoltageFrom_AFE_TS1;
 /**********extern symbol section start**********/
 extern I2C_HandleTypeDef hi2c1;
 extern UART_HandleTypeDef huart2;
+extern UART_HandleTypeDef huart5;
 extern ADC_HandleTypeDef hadc1;
 extern RTC_HandleTypeDef hrtc;
 extern TIM_HandleTypeDef htim3;
@@ -353,6 +354,7 @@ extern volatile Struct_EEPROM_User_Config_Data userConfig;
 extern volatile Struct_EEPROM_Runtime_Parameter_Data EEPROM_RuntimeParameter;
 
 extern volatile uint8_t USART_Data_RX_Temp_Buffer;
+extern volatile uint8_t RS485_Data_RX_Temp_Buffer;
 
 #if (MICRO_SD_CARD_FEATURE_STATUS == FEATURE_ENABLE)
 extern volatile Struct_Config_File config_File;
@@ -396,6 +398,10 @@ int16_t start_BMS(void)
 	/*Clear error of UART*/
 	huart2.Instance->ICR |= USART_ICR_TCBGTCF | USART_ICR_TXFECF | USART_ICR_IDLECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF;
 	USART_RECEIVE_IT(&huart2, (uint8_t *)&USART_Data_RX_Temp_Buffer, 1);
+
+	huart5.Instance->ICR |= USART_ICR_TCBGTCF | USART_ICR_TXFECF | USART_ICR_IDLECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF;
+	USART_RECEIVE_IT(&huart5, (uint8_t *)&RS485_Data_RX_Temp_Buffer, 1);
+	RS485_RE_DE_LOW();
 
 	/*This delay is used to avoid BQ reset continuously in a noisy supply if all cells are removed and BAT pin is connected,
 	 *  if reset happens then AFE could not switch to shutdown state because of continuous restart.*/

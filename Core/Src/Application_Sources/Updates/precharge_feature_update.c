@@ -29,7 +29,7 @@ volatile Struct_PCHG_Control_Data PCHG_Control_Data = {
 		.PCHG_TransitionAccumulator = -1
 };
 
-Struct_PCHG_DutyLimitDuringNoCurrent PCHG_DutyLimitData;
+volatile Struct_PCHG_DutyLimitDuringNoCurrent PCHG_DutyLimitData;
 
 static int32_t CC2_Current = 0;
 

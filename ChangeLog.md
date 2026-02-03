@@ -195,3 +195,9 @@
 
 6\. Both MOSFET OFF during charge related fault is disabled, as this BMS will be used for ESS application.
 
+## HW:54, SW:8.1.0.6.S, CV:0.19.43.0.1
+
+1\. BMS type is changed from 80 A to 100 A configuration.
+
+2\. SCD value is set to 320 A (so that inhouse testing can be configured to all the SCD range).
+

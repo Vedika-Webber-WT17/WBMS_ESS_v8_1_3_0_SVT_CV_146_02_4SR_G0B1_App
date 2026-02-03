@@ -13,7 +13,7 @@
 #define BMS_HW_VERSION							54				/*2 Byte*/
 
 #define BMS_SW_VERSION_MAJOR					8				/*1 Byte*/
-#define BMS_SW_VERSION_MINOR					0				/*1 Byte*/
+#define BMS_SW_VERSION_MINOR					1				/*1 Byte*/
 #define BMS_SW_VERSION_PATCH					0				/*2 Byte*/	/*Bug Fix Count*/
 #define BMS_SW_VERSION_FEATURE					6				/*1 Byte*/
 #define BMS_SW_VERSION_STATUS					'S'				/*1 Byte*/	/*s: Stable, D: Developing Stage*/
@@ -22,7 +22,7 @@
 #define BMS_SERIES								19 								/*1 Byte*/
 #define BMS_SOFTWARE_UPDATE						43								/*2 Byte*/
 #define BMS_CONFIG_MODIFY_COUNT					0 								/*1 Byte*/
-#define BMS_FIRMWARE_MINOR_UPDATE				0								/*1 Byte*/
+#define BMS_FIRMWARE_MINOR_UPDATE				1								/*1 Byte*/
 
 /******************Battery Pack Config******************/
 #define BMS_MAX_CELL_CAPACITY					16
@@ -43,7 +43,7 @@
 #define CURRENT_45A								3
 #define CURRENT_100A							4
 
-#define BMS_CURRENT_CAPACITY					CURRENT_75A
+#define BMS_CURRENT_CAPACITY					CURRENT_100A
 
 /******************Cell Over Voltage Macros******************/
 #define	COV_FAULT_THRESHOLD						3645							/*In mVolt*/	/*LFP = 3645, NMC = 4245*/
@@ -231,7 +231,7 @@
 #define BMS_USER_VOLT                           10                             	/*in mVolt*/
 #define BMS_SENS_RESISTOR_VALUE                 4                              	/* 1/x mOhm format*/
 #define BMS_CURRENT_GAIN						32.28110212
-#define USER_SCD_THRESHOLD						2
+#define USER_SCD_THRESHOLD						4
 
 /*------------------ Macros below are not needed to be changed for every project ------------------*/
 /*****Cell 1 reading corruption during sleep mode macros*****/
