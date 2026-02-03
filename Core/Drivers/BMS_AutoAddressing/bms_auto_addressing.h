@@ -69,17 +69,16 @@ typedef struct
 
 	int32_t BAT_Voltage;
 	int32_t current;
+	uint8_t ignitionKeyStatus;
+	uint8_t chargeDetectStatus;
+	uint8_t chargeTerminationStatus;
+	uint8_t SOC;
 
 	int16_t maxCellVoltage;
 	int16_t minCellVoltage;
-
-	uint8_t SOC;
-
-	uint8_t ignitionKeyStatus;
-	uint8_t chargeTerminationStatus;
-	uint8_t chargeDetectStatus;
-
-	int8_t cellTemperature[TOTAL_TEMP_SENSOR - 1];
+	int16_t maxCellTemperature;
+	int16_t minCellTemperature;
+	//int8_t cellTemperature[TOTAL_TEMP_SENSOR - 1];
 	int8_t AFE_Temperature;
 	int8_t MOSFET_Temperature;
 

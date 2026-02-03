@@ -24,6 +24,7 @@
 #include "temperature_sensor_update.h"
 
 extern UART_HandleTypeDef huart2;
+extern UART_HandleTypeDef huart5;
 
 Struct_User_Command RX_Command;
 
@@ -945,6 +946,12 @@ extern volatile uint8_t chargerDetectionFlag;
 
 int16_t sendRuntimeDataToSerialMonitor(int32_t loopSpeed)
 {
+	/*RS485 HW functionality test section start*/
+	RS485_RE_DE_HIGH();
+	USART_TRANSMIT(&huart5, (uint8_t *)"Ping from ESS\r\n", (uint16_t)WEC_STD_Library_strlen("Ping from ESS\r\n"), HAL_MAX_DELAY);
+	RS485_RE_DE_LOW();
+	/*RS485 HW functionality test section end*/
+
 	if(configSerialTransferStatus == 1)
 	{
 		configSerialTransferStatus = 0;

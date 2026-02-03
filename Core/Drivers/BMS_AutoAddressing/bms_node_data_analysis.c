@@ -54,50 +54,40 @@ static void checkAndUpdateData(Struct_Auto_Address_CAN_Data_Buffer CAN_Data)
 	/*****************/
 
 	/*********Data filtering section start********/
-	if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180001F2)	/*0x1801A1F2*/
+	if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F0)
 	{
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].availableCapacity = (((int32_t)CAN_Data.data[3] << 24) | ((int32_t)CAN_Data.data[2] << 16) |
-																				((int32_t)CAN_Data.data[1] << 8) | (int32_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].availableCapacity = (((int32_t)CAN_Data.data[7] << 24) | ((int32_t)CAN_Data.data[6] << 16) |
+																				((int32_t)CAN_Data.data[5] << 8) | (int32_t)CAN_Data.data[4]);
 	}
-	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180001FC)	/*0x1801A1FC*/
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F1)
 	{
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].BAT_Voltage 	= (((uint32_t)CAN_Data.data[1] << 8) | (uint32_t)CAN_Data.data[0]) * 10;
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].current 		= (((uint32_t)CAN_Data.data[5] << 24) | ((uint32_t)CAN_Data.data[4] << 16) |
 																			((uint32_t)CAN_Data.data[3] << 8) | (uint32_t)CAN_Data.data[2]);
-	}
-	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180001FD)	/*0x1801A1FD*/
-	{
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].maxCellVoltage 	= (((int16_t)CAN_Data.data[1] << 8) | (int16_t)CAN_Data.data[0]);
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].minCellVoltage 	= (((int16_t)CAN_Data.data[3] << 8) | (int16_t)CAN_Data.data[2]);
-	}
-	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180001FE)	/*0x1801A1FE*/
-	{
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].SOC = CAN_Data.data[4];
-	}
-	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180001FF)	/*0x1801A1FF*/
-	{
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].ignitionKeyStatus 		= CAN_Data.data[0];
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].chargeTerminationStatus 	= CAN_Data.data[3];
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].chargeDetectStatus 		= CAN_Data.data[7];
-	}
-	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x18000200)	/*0x1801A200*/
-	{
-		for(uint8_t count = 0; count < (TOTAL_TEMP_SENSOR - 1); count++)
-		{
-			autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellTemperature[count] 		= CAN_Data.data[count];
-		}
 
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].SOC 						= CAN_Data.data[7];
+
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F2)	/*0x1801A1F2*/
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].maxCellVoltage 		= (((int16_t)CAN_Data.data[1] << 8) | (int16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].minCellVoltage 		= (((int16_t)CAN_Data.data[3] << 8) | (int16_t)CAN_Data.data[2]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].maxCellTemperature 	= CAN_Data.data[4];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].minCellTemperature 	= CAN_Data.data[5];
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].AFE_Temperature 		= CAN_Data.data[6];
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].MOSFET_Temperature 	= CAN_Data.data[7];
 	}
-	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x18000201)	/*0x1801A201*/
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F3)	/*0x1801A1F3*/
 	{
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].CMOS_Status 			= CAN_Data.data[0];
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].DMOS_Status 			= CAN_Data.data[1];
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].safetyFaultStatus 	= CAN_Data.data[2];
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultStatus 	= CAN_Data.data[3];
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].safetyFaultBits 		= (((int16_t)CAN_Data.data[5] << 8) | (int16_t)CAN_Data.data[4]);
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits 	= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].CMOS_Status 				= (CAN_Data.data[0] >> 0) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].DMOS_Status 				= (CAN_Data.data[0] >> 1) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].ignitionKeyStatus 		= (CAN_Data.data[0] >> 2) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].chargeDetectStatus 		= (CAN_Data.data[0] >> 3) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].chargeTerminationStatus 	= (CAN_Data.data[0] >> 4) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].safetyFaultStatus 		= (CAN_Data.data[3] >> 2) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultStatus 		= (CAN_Data.data[3] >> 3) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].safetyFaultBits 			= (((int16_t)CAN_Data.data[5] << 8) | (int16_t)CAN_Data.data[4]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits 		= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
 
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.COV_Fault 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].safetyFaultBits >> 0) & 0x1;
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.CUV_Fault 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].safetyFaultBits >> 1) & 0x1;
@@ -122,7 +112,6 @@ static void checkAndUpdateData(Struct_Auto_Address_CAN_Data_Buffer CAN_Data)
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.SUV_PF 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits >> 3) & 0x1;
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.SCDL_PF 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits >> 5) & 0x1;
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.OCDL_PF 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits >> 6) & 0x1;
-
 	}
 	/*********Data filtering section end********/
 
@@ -147,8 +136,8 @@ static void updateNodeDataSummary(void)
 		autoAddressNodeData.nodeSummary.DMOS_FlagSummary 		= 0;
 		autoAddressNodeData.nodeSummary.allNodeSafetyFault		= autoAddressUnassigned_Rx_Data.nodeData[0].safetyFaultStatus;
 		autoAddressNodeData.nodeSummary.anyNodepermanentFault	= 0;
-		autoAddressNodeData.nodeSummary.maxCellTemperature		= autoAddressUnassigned_Rx_Data.nodeData[0].cellTemperature[0];
-		autoAddressNodeData.nodeSummary.minCellTemperature		= autoAddressUnassigned_Rx_Data.nodeData[0].cellTemperature[0];
+		autoAddressNodeData.nodeSummary.maxCellTemperature		= autoAddressUnassigned_Rx_Data.nodeData[0].maxCellTemperature;
+		autoAddressNodeData.nodeSummary.minCellTemperature		= autoAddressUnassigned_Rx_Data.nodeData[0].minCellTemperature;
 
 		autoAddressNodeData.nodeSummary.average_BAT_Voltge		= 0;
 		autoAddressNodeData.nodeSummary.average_BAT_Current  	= 0;
@@ -203,16 +192,13 @@ static void updateNodeDataSummary(void)
 				}
 
 				/*Max & min cell Temperature*/
-				for(uint8_t counter_2 = 0; counter_2 < (TOTAL_TEMP_SENSOR - 1); counter_2++)
+				if(autoAddressNodeData.nodeSummary.maxCellTemperature < autoAddressUnassigned_Rx_Data.nodeData[counter].maxCellTemperature)
 				{
-					if(autoAddressNodeData.nodeSummary.maxCellTemperature < autoAddressUnassigned_Rx_Data.nodeData[counter].cellTemperature[counter_2])
-					{
-						autoAddressNodeData.nodeSummary.maxCellTemperature = autoAddressUnassigned_Rx_Data.nodeData[counter].cellTemperature[counter_2];
-					}
-					if(autoAddressNodeData.nodeSummary.minCellTemperature > autoAddressUnassigned_Rx_Data.nodeData[counter].cellTemperature[counter_2])
-					{
-						autoAddressNodeData.nodeSummary.minCellTemperature = autoAddressUnassigned_Rx_Data.nodeData[counter].cellTemperature[counter_2];
-					}
+					autoAddressNodeData.nodeSummary.maxCellTemperature = autoAddressUnassigned_Rx_Data.nodeData[counter].maxCellTemperature;
+				}
+				if(autoAddressNodeData.nodeSummary.minCellTemperature > autoAddressUnassigned_Rx_Data.nodeData[counter].minCellTemperature)
+				{
+					autoAddressNodeData.nodeSummary.minCellTemperature = autoAddressUnassigned_Rx_Data.nodeData[counter].minCellTemperature;
 				}
 
 				/*Max AFE & MOSFET temperature*/

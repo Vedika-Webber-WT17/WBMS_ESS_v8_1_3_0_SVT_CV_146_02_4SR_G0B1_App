@@ -165,28 +165,23 @@ void HAL_FDCAN_ErrorCallback(FDCAN_HandleTypeDef *hfdcan)
 void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 {
 	HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO1, &RxHeader_2, RxData_2);
-}
-
-void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
-{
-	HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, RxData);
 
 	/*******************Auto Addressing Section Start********************/
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-	if((RxHeader.Identifier & 0xFFF00FFF) == 0x180001F0)	/*0x1801A1F0*/
+	if((RxHeader_2.Identifier & 0xFFF00FFF) == 0x180001F0)	/*0x1801A1F0*/
 	{
 #if 0
 		if((autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 0) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
 		{
 			autoAddressUnassigned_Rx_Data.tempNodeSerialNumber =
-				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+				(((uint32_t)RxData_2[3] << 24) | ((uint32_t)RxData_2[2] << 16) | ((uint32_t)RxData_2[1] << 8) | (uint32_t)RxData_2[0]);
 			autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag = 1;
 		}
 #else
 		if(autoAddressUnassigned_Rx_Data.dataLockFlag == 0)
 		{
 			BMS_NodeAddressRingBuffer[BMS_NodeAddressIndex] =
-				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+				(((uint32_t)RxData_2[3] << 24) | ((uint32_t)RxData_2[2] << 16) | ((uint32_t)RxData_2[1] << 8) | (uint32_t)RxData_2[0]);
 			BMS_NodeFlag[BMS_NodeAddressIndex] = 1;
 
 			if(BMS_NodeAddressIndex >= (AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT - 1))
@@ -203,39 +198,39 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 		}
 #endif
 	}
-	else if(RxHeader.Identifier == 0x18010679)
+	else if(RxHeader_2.Identifier == 0x18010679)
 	{
 		autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber =
-				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+				(((uint32_t)RxData_2[3] << 24) | ((uint32_t)RxData_2[2] << 16) | ((uint32_t)RxData_2[1] << 8) | (uint32_t)RxData_2[0]);
 
 		if(user_BMS_SerialNumber == autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber)
 		{
-			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterValue	= RxData[4];
-			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterFlag 	= RxData[5];
+			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterValue	= RxData_2[4];
+			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterFlag 	= RxData_2[5];
 		}
 	}
-	else if(RxHeader.Identifier == 0x18010697)
+	else if(RxHeader_2.Identifier == 0x18010697)
 	{
 		autoAddressUnassigned_Rx_Data.autoAddressResponseSlaveSerialNumber =
-				(((uint32_t)RxData[3] << 24) | ((uint32_t)RxData[2] << 16) | ((uint32_t)RxData[1] << 8) | (uint32_t)RxData[0]);
+				(((uint32_t)RxData_2[3] << 24) | ((uint32_t)RxData_2[2] << 16) | ((uint32_t)RxData_2[1] << 8) | (uint32_t)RxData_2[0]);
 
-		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveValue	= RxData[4];
-		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveAck 	= RxData[6];
+		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveValue	= RxData_2[4];
+		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveAck 	= RxData_2[6];
 	}
 
-	if((autoAddressUnassigned_Rx_Data.dataLockFlag == 0) && ((RxHeader.Identifier & 0xFFF00FFF) >= 0x180001F0) && ((RxHeader.Identifier & 0xFFF00FFF) <= 0x1801A204))
+	if((autoAddressUnassigned_Rx_Data.dataLockFlag == 0) && ((RxHeader_2.Identifier & 0xFFF00FFF) >= 0x180001F0) && ((RxHeader_2.Identifier & 0xFFF00FFF) <= 0x1801A204))
 	{
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].CAN_ID = RxHeader.Identifier;
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].datalength = (RxHeader.DataLength >> 16);
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].CAN_ID = RxHeader_2.Identifier;
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].datalength = (RxHeader_2.DataLength >> 16);
 
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[0] = RxData[0];
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[1] = RxData[1];
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[2] = RxData[2];
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[3] = RxData[3];
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[4] = RxData[4];
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[5] = RxData[5];
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[6] = RxData[6];
-		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[7] = RxData[7];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[0] = RxData_2[0];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[1] = RxData_2[1];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[2] = RxData_2[2];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[3] = RxData_2[3];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[4] = RxData_2[4];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[5] = RxData_2[5];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[6] = RxData_2[6];
+		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].data[7] = RxData_2[7];
 
 		autoAddressGeneric_CAN_Data.totalDataReceived += (autoAddressGeneric_CAN_Data.totalDataReceived < TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH) ? 1 : 0;
 		(autoAddressGeneric_CAN_Data.receivedDataIndex < (TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH - 1)) ?
@@ -243,6 +238,11 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 	}
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 	/*******************Auto Addressing Section End********************/
+}
+
+void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
+{
+	HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, RxData);
 
 	/*RTC time update section start*/
 	if(RxHeader.Identifier == 0x18000003)
@@ -605,20 +605,11 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 	/*****************Configuration update section end*****************/
 }
 
-volatile uint8_t USART_Data_RX_Temp_Buffer;	/*written by @HAL_UART_RxCpltCallback, @start_BMS and read by @HAL_UART_RxCpltCallback*/
-#if 0
-volatile uint8_t USART_Command_RX_Buffer[UART_RX_BUFFER_SIZE];	/*written by @HAL_UART_RxCpltCallback, @userCommandProcess and read by @HAL_UART_RxCpltCallback, @userCommandProcess*/
-
-volatile uint16_t USART_RX_Counter = 0;			/*written by @HAL_UART_RxCpltCallback, @userCommandProcess and read by @HAL_UART_RxCpltCallback, @userCommandProcess*/
-
-extern volatile Struct_ComandProcessing_Status commandProcessingStatus;
-extern volatile Struct_ComandProcessing_Accumulator commandProcessingAccumulator;
-
-volatile int8_t frameStartingIndex = -1;
-#endif
 
 /******************UART Generic section start*******************/
 #define UART_RX_BUFFER_SIZE_2 100
+
+volatile uint8_t USART_Data_RX_Temp_Buffer;					/*written by @HAL_UART_RxCpltCallback, @start_BMS and read by @HAL_UART_RxCpltCallback*/
 
 volatile uint8_t USART_Generic_RX_Buffer[UART_RX_BUFFER_SIZE_2];	/*written by @HAL_UART_RxCpltCallback, @userCommandProcess and read by @HAL_UART_RxCpltCallback, @userCommandProcess*/
 
@@ -628,12 +619,20 @@ volatile int8_t USART_GenericFrameStartingIndex = -1;
 
 static uint32_t receiveAddress;
 
-//volatile uint8_t bootloaderModeRequest;
-/******************UART Generic section end*******************/
-//extern volatile Struct_RTC_Data_From_SerialPort RTC_DataFromSerialPort;
 extern volatile Struct_APP_UART_Generic_Frame Struct_APP_UART_Generic_Rx_Frame;
 
 extern UART_HandleTypeDef huart2;
+/******************UART Generic section end*******************/
+
+/******************RS485 section start*******************/
+volatile uint8_t RS485_Data_RX_Temp_Buffer;
+
+volatile uint8_t RS485_RX_Buffer[UART_RX_BUFFER_SIZE_2];	/*written by @HAL_UART_RxCpltCallback, @userCommandProcess and read by @HAL_UART_RxCpltCallback, @userCommandProcess*/
+
+volatile uint16_t RS485_RX_Counter = 0;			/*written by @HAL_UART_RxCpltCallback, @userCommandProcess and read by @HAL_UART_RxCpltCallback, @userCommandProcess*/
+
+volatile int8_t RS485_FrameStartingIndex = -1;
+/******************RS485 section end*******************/
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
@@ -651,88 +650,83 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-	/******************UART Generic section start*******************/
-	USART_Generic_RX_Buffer[USART_Generic_RX_Counter] = USART_Data_RX_Temp_Buffer;
-
-	if( (USART_Generic_RX_Counter >= 1) && (USART_Generic_RX_Buffer[USART_Generic_RX_Counter - 1] == UART_GENERIC_FRAME_SOF_BYTE_0) &&
-			(USART_Generic_RX_Buffer[USART_Generic_RX_Counter] == UART_GENERIC_FRAME_SOF_BYTE_1))
+	if(huart->Instance == USART2)
 	{
-		USART_GenericFrameStartingIndex = USART_Generic_RX_Counter - 1;
-	}
+		/******************UART Generic section start*******************/
+		USART_Generic_RX_Buffer[USART_Generic_RX_Counter] = USART_Data_RX_Temp_Buffer;
 
-	if((USART_GenericFrameStartingIndex != -1) && (((USART_Generic_RX_Counter + 1) - USART_GenericFrameStartingIndex) == UART_GENERIC_FRAME_TOTAL_BYTE) &&
-			(USART_Generic_RX_Buffer[USART_Generic_RX_Counter - 1] == UART_GENERIC_FRAME_EOF_BYTE_14) && (USART_Generic_RX_Buffer[USART_Generic_RX_Counter] == UART_GENERIC_FRAME_EOF_BYTE_15))
-	{
-		/*Collect data*/
-		receiveAddress = ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 5] << 24) | ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 4] << 16) |
-				((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 3] << 8) | ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 2] << 0);
-
-		/*Generic UART Frame filter, if previous data is under process, then do not accept the new command*/
-		if(Struct_APP_UART_Generic_Rx_Frame.dataStatus == 0)
+		if( (USART_Generic_RX_Counter >= 1) && (USART_Generic_RX_Buffer[USART_Generic_RX_Counter - 1] == UART_GENERIC_FRAME_SOF_BYTE_0) &&
+				(USART_Generic_RX_Buffer[USART_Generic_RX_Counter] == UART_GENERIC_FRAME_SOF_BYTE_1))
 		{
-			Struct_APP_UART_Generic_Rx_Frame.address 			= receiveAddress;
-			Struct_APP_UART_Generic_Rx_Frame.data[0] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 0] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.data[1] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 1] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.data[2] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 2] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.data[3] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 3] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.data[4] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 4] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.data[5] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 5] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.data[6] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 6] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.data[7] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 7] << 0);
-			Struct_APP_UART_Generic_Rx_Frame.dataStatus 		= 1;
-			Struct_APP_UART_Generic_Rx_Frame.timeoutAccumulator = -1;
+			USART_GenericFrameStartingIndex = USART_Generic_RX_Counter - 1;
 		}
 
-		USART_GenericFrameStartingIndex = -1;
-		USART_Generic_RX_Counter = 0;
-		USART_Generic_RX_Buffer[USART_Generic_RX_Counter - 1] = 0;	/*Clear \r & \n*/
-		USART_Generic_RX_Buffer[USART_Generic_RX_Counter] 	= 0;
+		if((USART_GenericFrameStartingIndex != -1) && (((USART_Generic_RX_Counter + 1) - USART_GenericFrameStartingIndex) == UART_GENERIC_FRAME_TOTAL_BYTE) &&
+				(USART_Generic_RX_Buffer[USART_Generic_RX_Counter - 1] == UART_GENERIC_FRAME_EOF_BYTE_14) && (USART_Generic_RX_Buffer[USART_Generic_RX_Counter] == UART_GENERIC_FRAME_EOF_BYTE_15))
+		{
+			/*Collect data*/
+			receiveAddress = ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 5] << 24) | ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 4] << 16) |
+					((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 3] << 8) | ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 2] << 0);
+
+			/*Generic UART Frame filter, if previous data is under process, then do not accept the new command*/
+			if(Struct_APP_UART_Generic_Rx_Frame.dataStatus == 0)
+			{
+				Struct_APP_UART_Generic_Rx_Frame.address 			= receiveAddress;
+				Struct_APP_UART_Generic_Rx_Frame.data[0] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 0] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.data[1] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 1] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.data[2] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 2] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.data[3] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 3] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.data[4] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 4] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.data[5] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 5] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.data[6] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 6] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.data[7] 			= ((uint32_t)USART_Generic_RX_Buffer[USART_GenericFrameStartingIndex + 6 + 7] << 0);
+				Struct_APP_UART_Generic_Rx_Frame.dataStatus 		= 1;
+				Struct_APP_UART_Generic_Rx_Frame.timeoutAccumulator = -1;
+			}
+
+			USART_GenericFrameStartingIndex = -1;
+			USART_Generic_RX_Counter = 0;
+			USART_Generic_RX_Buffer[USART_Generic_RX_Counter - 1] = 0;	/*Clear \r & \n*/
+			USART_Generic_RX_Buffer[USART_Generic_RX_Counter] 	= 0;
+		}
+		else if(USART_Generic_RX_Counter >= (UART_RX_BUFFER_SIZE_2 - 1))
+		{
+			USART_GenericFrameStartingIndex = -1;
+			USART_Generic_RX_Counter = 0;
+		}
+		else if(USART_Generic_RX_Counter < (UART_RX_BUFFER_SIZE_2 - 1))
+		{
+			USART_Generic_RX_Counter++;
+		}
+		/******************UART Generic section end*******************/
+
+		/*Error Clear section start*/
+		huart->Instance->ICR |= USART_ICR_TCBGTCF | USART_ICR_TXFECF | USART_ICR_IDLECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF;
+		/*Error Clear section end*/
+
+		USART_RECEIVE_IT(&huart2, (uint8_t *)&USART_Data_RX_Temp_Buffer, 1);
 	}
-	else if(USART_Generic_RX_Counter >= (UART_RX_BUFFER_SIZE_2 - 1))
+	else if(huart->Instance == USART5)
 	{
-		USART_GenericFrameStartingIndex = -1;
-		USART_Generic_RX_Counter = 0;
+		RS485_RX_Buffer[RS485_RX_Counter] = RS485_Data_RX_Temp_Buffer;
+
+		if(RS485_RX_Counter >= (UART_RX_BUFFER_SIZE_2 - 1))
+		{
+			RS485_FrameStartingIndex = -1;
+			RS485_RX_Counter = 0;
+		}
+		else if(RS485_RX_Counter < (UART_RX_BUFFER_SIZE_2 - 1))
+		{
+			RS485_RX_Counter++;
+		}
+
+		/*Error Clear section start*/
+		huart->Instance->ICR |= USART_ICR_TCBGTCF | USART_ICR_TXFECF | USART_ICR_IDLECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF;
+		/*Error Clear section end*/
+
+		USART_RECEIVE_IT(huart, (uint8_t *)&RS485_Data_RX_Temp_Buffer, 1);
 	}
-	else if(USART_Generic_RX_Counter < (UART_RX_BUFFER_SIZE_2 - 1))
-	{
-		USART_Generic_RX_Counter++;
-	}
-	/******************UART Generic section end*******************/
 
-#if 0
-	/*@dataReceiveBlockStaus is used to stop receiving data till, the received data is processed, then the status is cleared.*/
-	if(commandProcessingStatus.dataReceiveBlockStaus == 0)
-	{
-		USART_Command_RX_Buffer[USART_RX_Counter] = USART_Data_RX_Temp_Buffer;
-
-		if( (USART_RX_Counter >= 1) && (USART_Command_RX_Buffer[USART_RX_Counter - 1] == USER_COMMAND_START_BYTE) && (USART_Command_RX_Buffer[USART_RX_Counter] == USER_COMMAND_BMS_ADDRESS))
-		{
-			frameStartingIndex = USART_RX_Counter - 1;
-		}
-
-		if( (frameStartingIndex != -1) && (((USART_RX_Counter + 1) - frameStartingIndex) == USER_COMMAND_LENGTH) &&
-				(USART_Command_RX_Buffer[USART_RX_Counter] == USER_COMMAND_END_BYTE_0) )
-		{
-			commandProcessingStatus.dataReceiveBlockStaus = 1;
-			frameStartingIndex = -1;
-		}
-		else if(USART_RX_Counter >= (UART_RX_BUFFER_SIZE - 1))
-		{
-			frameStartingIndex = -1;
-		}
-
-		if(USART_RX_Counter < (UART_RX_BUFFER_SIZE - 1))
-		{
-			USART_RX_Counter++;
-		}
-	}
-#endif
-
-	/*Error Clear section start*/
-	huart->Instance->ICR |= USART_ICR_TCBGTCF | USART_ICR_TXFECF | USART_ICR_IDLECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF;
-	/*Error Clear section end*/
-
-	USART_RECEIVE_IT(&huart2, (uint8_t *)&USART_Data_RX_Temp_Buffer, 1);
 }
 /*************************** Serial communication related ISR callback end here ***************************/
 
@@ -814,6 +808,8 @@ volatile uint8_t switchingStateTransitionStatus;
 static int32_t switchingStateTransitionAccumulator = -1;
 
 extern volatile Struct_PCHG_Control_Data PCHG_Control_Data;
+
+//static uint8_t DP_Pins[5];
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
@@ -1141,8 +1137,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 	    		switchingStateTransitionAccumulator = -1;
 	    	}
 	    }
-
 	    /****************Charge connection update section end****************/
+
+//	    DP_Pins[0] = DP_1_Get();
+//	    DP_Pins[1] = DP_2_Get();
+//	    DP_Pins[2] = DP_3_Get();
 
 		/*****IWDG timer reload section start here*****/
 	    if(CAN_Based_RestartCommandFlag == 1)
