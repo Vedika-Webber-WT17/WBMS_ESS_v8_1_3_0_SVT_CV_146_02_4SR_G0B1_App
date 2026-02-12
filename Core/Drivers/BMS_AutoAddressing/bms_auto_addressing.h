@@ -12,7 +12,7 @@
 
 #include "bms_config.h"
 
-#define AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT			(5 - 1)		/*As itself is 1 node, so we need to exclude it in counting*/
+#define AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT			(20 - 1)		/*As itself is 1 node, so we need to exclude it in counting*/
 #define AUTO_ADDRESS_STATE_CHANGE_DURATION			15000		/*In mSec*/
 
 #define TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH		100			/*In count*/
@@ -125,12 +125,12 @@ typedef struct
 	int32_t max_BAT_Current;
 	int32_t min_BAT_Current;
 	int32_t average_BAT_Voltge;
-	int32_t average_BAT_Current;
+	int32_t sum_BAT_Current;
 
 	int16_t maxCellVoltage;
 	int16_t minCellVoltage;
 
-	uint8_t average_SOC;
+	uint16_t average_SOC;
 
 	uint8_t chargeTerminationSummary;
 

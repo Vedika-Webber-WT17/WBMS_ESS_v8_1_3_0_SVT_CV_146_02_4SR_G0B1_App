@@ -201,3 +201,43 @@
 
 2\. SCD value is set to 320 A (so that inhouse testing can be configured to all the SCD range).
 
+## HW:54, SW:8.1.0.6.S, CV:0.19.12.0.9
+
+1\. CAN based charger 2A command during stand alone operation bug is fixed.
+
+## HW:54, SW:8.1.1.6.S, CV:0.19.12.0.10
+
+1\. In auto addressing serial number filter bug is fixed (ID is modified from 0x1801A1F0 to 0x1801A2F0).
+
+2\. OCC recovery threshold is changed from 150 mA to 7000 mA (as through current limiting circuit 5 A can flow).
+
+## HW:54, SW:8.1.1.6.S, CV:0.19.12.0.11
+
+1\. CC3 sample is changed from 80 to 20.
+
+2\. PDSG time is changed from 100 mSec to 500 mSec (to make compatible with inverter).
+
+3\. Average battery current is replaced with sum battery current.
+
+4\. KI value rapid correction based on the current threshold is changed from 1.5 A to 7 A.
+
+## HW:54, SW:8.1.2.6.S, CV:0.19.12.0.12
+
+1\. CC3 is updated in every 100 mSec for current limit control.
+
+2\. In ESS info 1, duty is sent in 2 bytes (previously, it was one byte).
+
+3\. Current limit hold accumulator bytes are shifted by 1 byte.
+
+## HW:54, SW:8.1.3.6.S, CV:0.19.12.0.13
+
+1\. Average SOC variable was 1 byte, as a result wrong SOC was stored. The bug is fixed.
+
+2\. Duty cycle absolute value was transmitted, now % of duty also transmitted.
+
+3\. Current limit circuit maximum current value is transmitted in CAN.
+
+4\. Total auto addressing node is changed from 5 to 20.
+
+5\. Capacity is changed from 50Ah to 200 Ah.
+

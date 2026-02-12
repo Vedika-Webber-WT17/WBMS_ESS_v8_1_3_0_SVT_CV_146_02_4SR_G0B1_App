@@ -14,22 +14,22 @@
 
 #define BMS_SW_VERSION_MAJOR					8				/*1 Byte*/
 #define BMS_SW_VERSION_MINOR					1				/*1 Byte*/
-#define BMS_SW_VERSION_PATCH					0				/*2 Byte*/	/*Bug Fix Count*/
+#define BMS_SW_VERSION_PATCH					3				/*2 Byte*/	/*Bug Fix Count*/
 #define BMS_SW_VERSION_FEATURE					6				/*1 Byte*/
 #define BMS_SW_VERSION_STATUS					'S'				/*1 Byte*/	/*s: Stable, D: Developing Stage*/
 
 #define CLIENT_UNQ_NUMBER						0 								/*2 Byte, Each client has a unique number assigned by Webber*/
 #define BMS_SERIES								19 								/*1 Byte*/
-#define BMS_SOFTWARE_UPDATE						43								/*2 Byte*/
+#define BMS_SOFTWARE_UPDATE						12//43								/*2 Byte*/
 #define BMS_CONFIG_MODIFY_COUNT					0 								/*1 Byte*/
-#define BMS_FIRMWARE_MINOR_UPDATE				1								/*1 Byte*/
+#define BMS_FIRMWARE_MINOR_UPDATE				13//1								/*1 Byte*/
 
 /******************Battery Pack Config******************/
 #define BMS_MAX_CELL_CAPACITY					16
 #define TOTAL_NUMBER_OF_USED_CELL 				16
 #define PRESENT_ACTIVE_CELLS					0xFFFF							/*It indicates used cells, out of max cell capacity of the BMS*/
 
-#define BMS_MAX_MILLIAMPERE_HOUR 				50000							/*In milliampere-hour*/
+#define BMS_MAX_MILLIAMPERE_HOUR 				200000							/*In milliampere-hour*/
 
 #define CHARGE_CURRENT_THRESHOLD 				100 							/*In mAmp*/
 #define DISCHARGE_CURRENT_THRESHOLD 			-250							/*In mAmp*/
@@ -87,9 +87,9 @@
 /******************Over Current protection Macros******************/
 #define	OCC_L1_FAULT_THRESHOLD					60000							/*In mAmp*/
 #define	OCC_L1_FAULT_TRIGGER_DELAY				30000							/*In mSec*/
-#define OCC_L1_FAULT_RECOVERY_THRSHLD_1			CHARGE_CURRENT_THRESHOLD		/*In mAmp*/
+#define OCC_L1_FAULT_RECOVERY_THRSHLD_1			7000							/*In mAmp*/
 #define OCC_L1_FAULT_RECOVERY_DELAY_1			90000   						/*In mSec*/		//1.5 min
-#define OCC_L1_FAULT_RECOVERY_THRSHLD_2			CHARGE_CURRENT_THRESHOLD		/*In mAmp*/
+#define OCC_L1_FAULT_RECOVERY_THRSHLD_2			7000							/*In mAmp*/
 #define OCC_L1_FAULT_RECOVERY_DELAY_2			90000   						/*In mSec*/		//1.5 min
 
 /******************charge termination macros********************/

@@ -30,7 +30,7 @@
 static int16_t send_BMS_ConfigurationThrough_CAN(void);
 static int16_t send_BMS_BroadcastMessageThrough_CAN(void);
 static void runtimeParameterUpdateThrough_CAN();
-static int16_t send_BMS_ParallelDataThrough_CAN(void);
+int16_t send_BMS_ParallelDataThrough_CAN(void);
 void parallel_BMS_Info();
 void ESS_SummaryInfo();
 
@@ -213,6 +213,7 @@ extern volatile uint8_t userConfigBMS_Series;
 extern volatile uint8_t userConfigModifyCount;
 extern volatile Struct_PCHG_Control_Data PCHG_Control_Data;
 extern volatile Struct_PCHG_DutyLimitDuringNoCurrent PCHG_DutyLimitData;
+extern volatile Struct_Precharge_PI_Data precharge_PI_Data;
 
 /*******************Auto Addressing Section Start********************/
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
@@ -1395,7 +1396,8 @@ int16_t charger_CAN_Communication(void)
 			CAN_Tx_Data[0] = (CAN_chargerSetVolatge >> 8) & 0xFF;
 			CAN_Tx_Data[1] = (CAN_chargerSetVolatge & 0xFF);
 
-			if((minCellVoltage <= powerShutdown.shutdownCellVoltage) || (autoAddressNodeData.nodeSummary.minCellVoltage <= powerShutdown.shutdownCellVoltage))
+			if((minCellVoltage <= powerShutdown.shutdownCellVoltage) ||
+					((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressNodeData.nodeSummary.minCellVoltage <= powerShutdown.shutdownCellVoltage)))
 			{
 				CAN_Tx_Data[2] = (20 >> 8) & 0xFF;
 				CAN_Tx_Data[3] = (20 & 0xFF);
@@ -1516,13 +1518,13 @@ void ESS_SummaryInfo()
 {
 	/********Frame 1********/
 	CAN_Tx_Data[0] = (PCHG_DutyLimitData.dutyLimitFlag << 1) | (PCHG_Control_Data.PCHGFET_AllowFlag << 0);
-	CAN_Tx_Data[1] = PCHG_Control_Data.PCHG_DutyCycle;
-	CAN_Tx_Data[2] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 0) & 0xff;
-	CAN_Tx_Data[3] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 8) & 0xff;
-	CAN_Tx_Data[4] = 0;
-	CAN_Tx_Data[5] = 0;
-	CAN_Tx_Data[6] = 0;
-	CAN_Tx_Data[7] = 0;
+	CAN_Tx_Data[1] = (PCHG_Control_Data.PCHG_DutyCycle >> 0) & 0xff;
+	CAN_Tx_Data[2] = (PCHG_Control_Data.PCHG_DutyCycle >> 8) & 0xff;
+	CAN_Tx_Data[3] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 0) & 0xff;
+	CAN_Tx_Data[4] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 8) & 0xff;
+	CAN_Tx_Data[5] = (precharge_PI_Data.signalSetValue >> 0) & 0xff;
+	CAN_Tx_Data[6] = (precharge_PI_Data.signalSetValue >> 8) & 0xff;
+	CAN_Tx_Data[7] = PCHG_Control_Data.PCHG_DutyCycle / (400 - 1);	/*In %*/
 
 	TxHeader.Identifier = 0x1801094A;
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
@@ -1560,10 +1562,10 @@ void parallel_BMS_Info()
 	/********Frame 1********/
 	CAN_Tx_Data[0] = (autoAddressNodeData.nodeSummary.average_BAT_Voltge / 10) & 0xff;
 	CAN_Tx_Data[1] = ((autoAddressNodeData.nodeSummary.average_BAT_Voltge / 10) >> 8) & 0xff;
-	CAN_Tx_Data[2] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 0) & 0xff;
-	CAN_Tx_Data[3] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 8) & 0xff;
-	CAN_Tx_Data[4] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 16) & 0xff;
-	CAN_Tx_Data[5] = (autoAddressNodeData.nodeSummary.average_BAT_Current >> 24) & 0xff;
+	CAN_Tx_Data[2] = (autoAddressNodeData.nodeSummary.sum_BAT_Current >> 0) & 0xff;
+	CAN_Tx_Data[3] = (autoAddressNodeData.nodeSummary.sum_BAT_Current >> 8) & 0xff;
+	CAN_Tx_Data[4] = (autoAddressNodeData.nodeSummary.sum_BAT_Current >> 16) & 0xff;
+	CAN_Tx_Data[5] = (autoAddressNodeData.nodeSummary.sum_BAT_Current >> 24) & 0xff;
 	CAN_Tx_Data[6] = autoAddressNodeData.nodeSummary.average_SOC;
 	CAN_Tx_Data[7] = (((BQ_ReedBack_DSGFET_Status | autoAddressNodeData.nodeSummary.DMOS_FlagSummary) << 1) | ((BQ_ReedBack_CHGFET_Status | autoAddressNodeData.nodeSummary.CMOS_FlagSummary) << 0));
 
@@ -1593,7 +1595,7 @@ void parallel_BMS_Info()
 	HAL_Delay(1);
 }
 
-static int16_t send_BMS_ParallelDataThrough_CAN(void)
+int16_t send_BMS_ParallelDataThrough_CAN(void)
 {
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
 	if(autoAddressNodeData.autoAddressSlaveFlag == 1)
