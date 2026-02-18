@@ -15,8 +15,9 @@
 //#include "bms_auto_addressing.h"
 
 #include "precharge_feature_update.h"
+#include "temperature_sensor_update.h"
 
-Struct_Precharge_PI_Data precharge_PI_Data = {
+volatile Struct_Precharge_PI_Data precharge_PI_Data = {
 		.signalSetValue		= PRECHARGE_MAX_CURRENT_THRESHOLD,
 		.constant_KI		= PRECHARGE_PWM_KI_CONSTANT,
 		.constant_KP		= PRECHARGE_PWM_KP_CONSTANT
@@ -46,6 +47,9 @@ extern volatile uint8_t chargerDetectionFlag;
 //#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
 //extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
 //#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+extern volatile int16_t AFE_CC3_Current;
+extern uint8_t buffer[];
+extern volatile Struct_Tempearature_In_Celsius temperatureInCelsius;
 /******Extern section end******/
 
 void PCHG_HW_Control(int32_t loopSpeed)
@@ -84,7 +88,7 @@ void PCHG_HW_Control(int32_t loopSpeed)
 		}
 		else
 		{
-			if(CC2_Current >= 250)
+			if((CC2_Current >= 250) || (cellVoltageAndCurrent.PACK_PinVoltage >= (cellVoltageAndCurrent.stackVoltage + PRECHARGE_START_BAT_VOLT_DELTA)))
 			{
 				PCHG_DutyLimitData.timeAccumulator += (PCHG_DutyLimitData.timeAccumulator == -1) ? 1 : loopSpeed;
 
@@ -122,11 +126,46 @@ void PCHG_HW_Control(int32_t loopSpeed)
 
 }
 
+void PI_LoopSetPointControl(int32_t loopSpeed)
+{
+	int32_t signalValue;
+	int16_t temperature;
+
+	if(temperatureInCelsius.controller_TS4_Temp < 70)
+	{
+		temperature = 70;
+	}
+	else if(temperatureInCelsius.controller_TS4_Temp > 88)
+	{
+		temperature = 88;
+	}
+	else
+	{
+		temperature = temperatureInCelsius.controller_TS4_Temp;
+	}
+
+	/* -166.66666666667x + 16666.666666667. (70 degree, 5000 mA), (88 degree, 2000 mA)*/
+	signalValue = (-166.66666666667 * temperature) + 16666.666666667;
+
+	if(signalValue > PRECHARGE_MAX_CURRENT_THRESHOLD)
+	{
+		signalValue = PRECHARGE_MAX_CURRENT_THRESHOLD;
+	}
+	else if(signalValue < 2000)
+	{
+		signalValue = 2000;
+	}
+
+	precharge_PI_Data.signalSetValue = signalValue;
+}
+
 int32_t PI_LoopAnalysis(int32_t inputSignal, int32_t loopSpeed)
 {
+	PI_LoopSetPointControl(loopSpeed);
+
 	precharge_PI_Data.error = precharge_PI_Data.signalSetValue - inputSignal;
 
-	if(precharge_PI_Data.error <= -1500)
+	if(precharge_PI_Data.error <= -7000)
 	{
 		precharge_PI_Data.constant_KI = 1.00f;
 	}
@@ -167,8 +206,8 @@ int32_t PI_LoopAnalysis(int32_t inputSignal, int32_t loopSpeed)
 
 void prechargeAnalysis(int32_t inputSignal, int32_t loopSpeed)
 {
-	uint8_t temporaryBuffer[2];
-	int16_t tempCurrent_16_bitRead = 0;
+//	uint8_t temporaryBuffer[2];
+//	int16_t tempCurrent_16_bitRead = 0;
 	uint8_t faultStatus = 0;
 
 
@@ -177,9 +216,14 @@ void prechargeAnalysis(int32_t inputSignal, int32_t loopSpeed)
 
 	PCHG_Control_Data.PCHG_LoopSpeedAccumulator = 0;
 
-	readWithDirectCommand(CC2_CURRENT, temporaryBuffer, 2);
-    tempCurrent_16_bitRead = (int16_t)((int16_t)temporaryBuffer[0] /*In LSB*/ | ( ((int16_t)temporaryBuffer[ 1]) << 8 ) /*In MSB*/);
-    CC2_Current = (int32_t)tempCurrent_16_bitRead * 10;
+//	readWithDirectCommand(CC2_CURRENT, temporaryBuffer, 2);
+//    tempCurrent_16_bitRead = (int16_t)((int16_t)temporaryBuffer[0] /*In LSB*/ | ( ((int16_t)temporaryBuffer[ 1]) << 8 ) /*In MSB*/);
+//    CC2_Current = (int32_t)tempCurrent_16_bitRead * 10;
+
+    getDataFromSubCommand(DASTATUS5, buffer, 22);
+    AFE_CC3_Current = (int16_t)((int16_t)buffer[20] | ((int16_t)buffer[21] << 8));
+
+    CC2_Current = AFE_CC3_Current * 10;
 
     //analyse_ADC_BasedPackVoltage();
 

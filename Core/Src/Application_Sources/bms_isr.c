@@ -168,7 +168,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 
 	/*******************Auto Addressing Section Start********************/
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-	if((RxHeader_2.Identifier & 0xFFF00FFF) == 0x180001F0)	/*0x1801A1F0*/
+	if((RxHeader_2.Identifier & 0xFFF00FFF) == 0x180002F0)	/*0x1801A2F0*/
 	{
 #if 0
 		if((autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 0) && (autoAddressUnassigned_Rx_Data.dataLockFlag == 0))
@@ -387,7 +387,7 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 		}
 		else if((RxData[0] == 10) && (RxData[1] == 2))
 		{
-			CAN_Based_RestartCommandFlag = 1;
+			//CAN_Based_RestartCommandFlag = 1;
 		}
 
 		if((RxData[0] <= 1) && (RxData[2] == 1))

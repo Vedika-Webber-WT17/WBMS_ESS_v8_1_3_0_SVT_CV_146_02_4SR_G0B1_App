@@ -213,3 +213,32 @@ HW:54, SW:8.1.0.6.S, CV:0.19.43.0.1
 7. Pre-charge flag is integrated in CAN based charger.
 8. RS485 raw data filter is added with 115200 bps.
 
+HW:54, SW:8.1.0.6.S, CV:0.19.12.0.9
+-----------------------------------
+1. Firmware reference is taken from 0.19.43.0.1.
+
+HW:54, SW:8.1.1.6.S, CV:0.19.12.0.10
+------------------------------------
+1. Firmware reference is taken from 0.19.43.0.9.
+2. If current limiting surge protect logic is activated (limit to 30%) & once the pack voltage is >= "BAT + 2V", limit is disabled.
+
+HW:54, SW:8.1.1.6.S, CV:0.19.12.0.11
+------------------------------------
+1. Firmware reference is taken from 0.19.43.0.10.
+2. CC3 current is fed to current limiting circuit, as inverter will provide ripple current.
+
+HW:54, SW:8.1.2.6.S, CV:0.19.12.0.12
+------------------------------------
+1. Firmware reference is taken from 0.19.43.0.11.
+2. MOSFET temperature based current limit threshold is changed from 5 A to 2 A range.
+
+HW:54, SW:8.1.3.6.S, CV:0.19.12.0.13
+------------------------------------
+1. Firmware reference is taken from 0.19.43.0.12.
+
+HW:54, SW:8.1.4.6.S, CV:0.19.43.0.2
+------------------------------------
+1. Firmware reference is taken from 0.19.12.0.13.
+2. RTC backup is updated during initialisation.
+3. If average cell voltage is >= 3470 mV, current is <= C/10, charge current is flowing, min cell voltage >= 3300 mV for 5 seconds, SOC is calibrated to 100%.
+4. In SD card, RTC time, current limiting circuit & auto addressing information are added.

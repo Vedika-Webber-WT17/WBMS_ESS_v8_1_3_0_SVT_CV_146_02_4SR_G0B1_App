@@ -140,7 +140,7 @@ static void updateNodeDataSummary(void)
 		autoAddressNodeData.nodeSummary.minCellTemperature		= autoAddressUnassigned_Rx_Data.nodeData[0].minCellTemperature;
 
 		autoAddressNodeData.nodeSummary.average_BAT_Voltge		= 0;
-		autoAddressNodeData.nodeSummary.average_BAT_Current  	= 0;
+		autoAddressNodeData.nodeSummary.sum_BAT_Current  	= 0;
 		autoAddressNodeData.nodeSummary.averageCapacity			= 0;
 		autoAddressNodeData.nodeSummary.average_SOC				= 0;
 
@@ -215,7 +215,7 @@ static void updateNodeDataSummary(void)
 
 				/*Average voltage, current, SOC & capacity*/
 				autoAddressNodeData.nodeSummary.average_BAT_Voltge 		+= autoAddressUnassigned_Rx_Data.nodeData[counter].BAT_Voltage;
-				autoAddressNodeData.nodeSummary.average_BAT_Current 	+= autoAddressUnassigned_Rx_Data.nodeData[counter].current;
+				autoAddressNodeData.nodeSummary.sum_BAT_Current 	+= autoAddressUnassigned_Rx_Data.nodeData[counter].current;
 				autoAddressNodeData.nodeSummary.averageCapacity 		+= autoAddressUnassigned_Rx_Data.nodeData[counter].availableCapacity;
 				autoAddressNodeData.nodeSummary.average_SOC 			+= autoAddressUnassigned_Rx_Data.nodeData[counter].SOC;
 
@@ -253,7 +253,7 @@ static void updateNodeDataSummary(void)
 
 		/*Average voltage, current, SOC & capacity*/
 		autoAddressNodeData.nodeSummary.average_BAT_Voltge 		= (autoAddressNodeData.nodeSummary.average_BAT_Voltge + cellVoltageAndCurrent.stackVoltage) / (autoAddressUnassigned_Rx_Data.nodeCount + 1);
-		autoAddressNodeData.nodeSummary.average_BAT_Current 	= (autoAddressNodeData.nodeSummary.average_BAT_Current + cellVoltageAndCurrent.CC2_Current) / (autoAddressUnassigned_Rx_Data.nodeCount + 1);
+		autoAddressNodeData.nodeSummary.sum_BAT_Current 	= (autoAddressNodeData.nodeSummary.sum_BAT_Current + cellVoltageAndCurrent.CC2_Current)/* / (autoAddressUnassigned_Rx_Data.nodeCount + 1)*/;
 		autoAddressNodeData.nodeSummary.averageCapacity 		= (autoAddressNodeData.nodeSummary.averageCapacity + controllerAccumulatedCharge) / (autoAddressUnassigned_Rx_Data.nodeCount + 1);
 		autoAddressNodeData.nodeSummary.average_SOC 			= (autoAddressNodeData.nodeSummary.average_SOC  + SOC_ChargePercentage) / (autoAddressUnassigned_Rx_Data.nodeCount + 1);
 	}
@@ -277,7 +277,7 @@ static void updateNodeDataSummary(void)
 		WEC_STD_Library_memset((void *)&autoAddressNodeData.nodeSummary.faults, 0, sizeof(autoAddressNodeData.nodeSummary.faults));
 
 		autoAddressNodeData.nodeSummary.average_BAT_Voltge 		= cellVoltageAndCurrent.stackVoltage;
-		autoAddressNodeData.nodeSummary.average_BAT_Current 	= cellVoltageAndCurrent.CC2_Current;
+		autoAddressNodeData.nodeSummary.sum_BAT_Current 	= cellVoltageAndCurrent.CC2_Current;
 		autoAddressNodeData.nodeSummary.averageCapacity 		= controllerAccumulatedCharge;
 		autoAddressNodeData.nodeSummary.average_SOC 			= SOC_ChargePercentage;
 	}

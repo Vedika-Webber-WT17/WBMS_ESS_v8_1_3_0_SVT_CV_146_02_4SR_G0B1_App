@@ -297,6 +297,7 @@ volatile uint8_t clearAlarmStatus = 0;	/*written by @PendSV_Handler @HAL_GPIO_EX
 
 /*written by @HAL_TIM_PeriodElapsedCallback, @PendSV_Handler and read by @PendSV_Handler*/
 volatile int16_t loopTimeCompensationAccumulator = 0;
+static int16_t loopTimeCompensationAccumulatorSnapshot;
 #endif
 
 /*Written by @task_habdler and read by @SENATLA_Charger_CAN_CommunicationSetup*/
@@ -319,6 +320,8 @@ static int32_t CHG_ContactorFailureAccumulator = -1;
 
 static int32_t PackPinRaw_ADC_From_AFE_TS1;
 static int32_t PackPinVoltageFrom_AFE_TS1;
+
+volatile int16_t AFE_CC3_Current;
 /**********extern symbol section start**********/
 extern I2C_HandleTypeDef hi2c1;
 extern UART_HandleTypeDef huart2;
@@ -385,7 +388,9 @@ extern volatile uint16_t BMS_ConfigUpdateAccumulator;
 
 extern volatile uint8_t switchingStateTransitionStatus;
 extern volatile Struct_PCHG_Control_Data PCHG_Control_Data;
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
 extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 /**********extern symbol section end**********/
 
 int16_t start_BMS(void)
@@ -610,7 +615,7 @@ void analyse_ADC_BasedPackVoltage(void)
 	getDataFromSubCommand(DASTATUS6, buffer, 32);
 	PackPinRaw_ADC_From_AFE_TS1	= *((int32_t *)buffer + 6);
 
-	/*91: Vout = Vin * (R1 / R1 + R2) i.e BQ_ADCVolt = PackVolt * (900K_PullUp / 900K_Pullup + 10K_PullDown)*/
+	/*91: Vout = Vin * (R2 + R1 / R2) i.e BQ_ADCVolt = PackVolt * ((900K_Pullup + 10K_PullDown) / 10K_PullUp)*/
 	PackPinVoltageFrom_AFE_TS1 = convertDataIntoVolt(PackPinRaw_ADC_From_AFE_TS1) * 91;
 	cellVoltageAndCurrent.PACK_PinVoltage = PackPinVoltageFrom_AFE_TS1;
 }
@@ -622,6 +627,10 @@ static void cellVoltAndCurrentUpdateTask(void)
     cellVoltageAndCurrent.stackVoltage      *= BMS_USER_VOLT;
     cellVoltageAndCurrent.stackVoltage		+= 100;			/*100 mvolt offset is added*/
     cellVoltageAndCurrent.PACK_PinVoltage   *= BMS_USER_VOLT;
+
+    getDataFromSubCommand(DASTATUS5, buffer, 22);
+    AFE_CC3_Current = (int16_t)((int16_t)buffer[20] | ((int16_t)buffer[21] << 8));
+    cellVoltageAndCurrent.CC2_Current = AFE_CC3_Current * 10;
 
     if((cellVoltageAndCurrent.CC2_Current >= -200) && (cellVoltageAndCurrent.CC2_Current <= 100))
     {
@@ -1202,6 +1211,7 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		cellBalancingUpdateTask();
 
 #if (CC_CV_LOOP_FEATURE == FEATURE_ENABLE)
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
 		if(autoAddressNodeData.nodeSummary.maxCellVoltage > maxCellVoltage)
 		{
 			charger_MaxCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(maxCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MaxCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MaxCellControlLoopRuntimeParameter, BMS_LoopSpeed);
@@ -1219,6 +1229,10 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		{
 			charger_MinCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(autoAddressNodeData.nodeSummary.minCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MinCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MinCellControlLoopRuntimeParameter, BMS_LoopSpeed);
 		}
+#else
+		charger_MaxCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(maxCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MaxCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MaxCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+		charger_MinCell_CV_SetCurrent = CAN_Charger_CV_ControlLoopAnalyze(minCellVoltage * activeCells.totalNumberOfCellsUsed, CV_MinCellControlLoopConfig, (Struct_CV_RuntimeParameter *)&CV_MinCellControlLoopRuntimeParameter, BMS_LoopSpeed);
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 		charger_CV_SetCurrent = (charger_MaxCell_CV_SetCurrent <= charger_MinCell_CV_SetCurrent) ? charger_MaxCell_CV_SetCurrent : charger_MinCell_CV_SetCurrent;
 #endif /*CC_CV_LOOP_FEATURE*/
@@ -1245,7 +1259,7 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		BQ_AccumulatedChargeIntegralPart = *(int *)buffer;
         BQ_AccumulatedChargeIntegralPart *= BMS_USER_AMP;
 
-        BMS_SOC_Update(BQ_AccumulatedChargeIntegralPart, chargeTerminationStatus, BMS_PresentStateStatus.presentStateStatus, BQ_Faults.CUV_Fault);
+        BMS_SOC_Update(BQ_AccumulatedChargeIntegralPart, chargeTerminationStatus, BMS_PresentStateStatus.presentStateStatus, BMS_LoopSpeed);
 
         if(cycleCount_EEPROM_UpdateStatus == 1)
         {
@@ -1280,10 +1294,18 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		{
 			prechargeAnalysis(cellVoltageAndCurrent.CC2_Current, PCHG_Control_Data.PCHG_LoopSpeedAccumulator);
 
-			HAL_Delay((BMS_LoopSpeed - loopTimeCompensationAccumulator > 100) ? 100: (BMS_LoopSpeed - loopTimeCompensationAccumulator));
+			loopTimeCompensationAccumulatorSnapshot = BMS_LoopSpeed - loopTimeCompensationAccumulator;
+
+			if(loopTimeCompensationAccumulatorSnapshot < 0)
+			{
+				loopTimeCompensationAccumulatorSnapshot = 0;
+			}
+
+			HAL_Delay((loopTimeCompensationAccumulatorSnapshot > 100) ? 100: loopTimeCompensationAccumulatorSnapshot);
+
 		}
 		loopTimeCompensationAccumulator = 0;
-
+		loopTimeCompensationAccumulatorSnapshot = 0;
 
 #else
 		writeWithDirectCommand(ALARM_STATUS, 0xFFFF);			/*Clear Alarm status*/

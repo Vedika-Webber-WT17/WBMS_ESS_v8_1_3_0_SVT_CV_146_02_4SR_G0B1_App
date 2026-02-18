@@ -127,7 +127,7 @@ volatile Struct_Settings_Configuration configuration 			= {
 														.DDSG_PinConfig 		= 162,      /*OTP Only*/
 														.DA_Configuration 		= 6,        /*OTP Only*/
 														.vCell_Mode 			= V_CELL_MODE,
-														.CC3_Samples 			= 80        /*Runtime update only*/
+														.CC3_Samples 			= 20//80        /*Runtime update only*/
 														};
 
 Struct_Settings_Protection protection 					= {
@@ -172,7 +172,7 @@ volatile Struct_Settings_FET FET 								= {
 														.chgPumpControl 		= 1,
 														.prechargeStartVoltage 	= 0,
 														.prechargeStopVoltage 	= 0,
-														.predischargeTimeout 	= 10,
+														.predischargeTimeout 	= 50,//10,
 														.predischargeStopDelta 	= 0
 														};
 
@@ -229,7 +229,7 @@ volatile Struct_Protection_COV prot_COV 				= {
 volatile Struct_Protection_OCC prot_OCC 				= {
 														.threshold 				= OCC_THRESHOLD,
 														.delay 					= 1,//127,
-														.recoveryThreshold 		= 150,
+														.recoveryThreshold 		= 7000,//150,
 														.PACK_TOS_Delta 		= 2000
 														};
 
