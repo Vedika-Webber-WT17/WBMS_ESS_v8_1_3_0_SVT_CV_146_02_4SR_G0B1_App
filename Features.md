@@ -235,3 +235,10 @@ HW:54, SW:8.1.2.6.S, CV:0.19.12.0.12
 HW:54, SW:8.1.3.6.S, CV:0.19.12.0.13
 ------------------------------------
 1. Firmware reference is taken from 0.19.43.0.12.
+
+HW:54, SW:8.1.4.6.S, CV:0.19.43.0.2
+------------------------------------
+1. Firmware reference is taken from 0.19.12.0.13.
+2. RTC backup is updated during initialisation.
+3. If average cell voltage is >= 3470 mV, current is <= C/10, charge current is flowing, min cell voltage >= 3300 mV for 5 seconds, SOC is calibrated to 100%.
+4. In SD card, RTC time, current limiting circuit & auto addressing information are added.

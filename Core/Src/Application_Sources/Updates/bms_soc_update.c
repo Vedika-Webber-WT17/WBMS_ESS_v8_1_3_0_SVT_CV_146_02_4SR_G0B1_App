@@ -5,6 +5,7 @@
 #include "bms_config.h"
 
 #include "state_update.h"
+#include "charge_termination_update.h"
 
 /*write by @BMS_SOC_Update and @readFrom_EEPROM_AndUpdate_BMS_Config, read by @BMS_SOC_Update*/
 volatile int32_t BMS_Max_Ah_Capacity = BMS_MAX_MILLIAMPERE_HOUR;
@@ -50,10 +51,6 @@ volatile uint16_t timeToCharge = 0;	/*in minutes*/
 volatile uint8_t SOC_UserUpdateRequestStatus;
 volatile int16_t SOC_UserUpdateRequestValue;
 
-extern volatile Struct_BMS_CellVolt_And_Current cellVoltageAndCurrent;
-extern volatile Struct_BQ769xx_Faults BQ_Faults;
-extern volatile uint8_t chargerConnectionStatus;
-
 volatile uint16_t SOH_DropPercentage;
 
 float ChargeCoulombicEfficiencyAccumulator;
@@ -61,6 +58,16 @@ float DIschargeCoulombicEfficiencyAccumulator;
 
 volatile int32_t EEPROM_AvailableCapacityBackup;
 volatile uint8_t EEPROM_SOC_UpdateStatus;
+
+static int32_t SOC_CalibrationAccumulator = -1;
+
+/*Extern section start*/
+extern volatile Struct_BMS_CellVolt_And_Current cellVoltageAndCurrent;
+extern volatile Struct_BQ769xx_Faults BQ_Faults;
+extern volatile uint8_t chargerConnectionStatus;
+extern volatile Struct_Charge_Termination_Config chargeTerminationConfig;
+extern volatile int16_t averageCellVoltage, minCellVoltage;
+/*Extern section end*/
 
 void SOH_Calaculation(void)
 {
@@ -73,7 +80,7 @@ void SOH_Calaculation(void)
 }
 
 
-void BMS_SOC_Update(volatile int32_t BQ_AccumulatedDischarge, volatile uint8_t chargeTerminationStatus, volatile uint8_t presentStateStatus, volatile uint8_t CUV_Fault)
+void BMS_SOC_Update(volatile int32_t BQ_AccumulatedDischarge, volatile uint8_t chargeTerminationStatus, volatile uint8_t presentStateStatus, int32_t loopSpeed)
 {
     /*If BQ gets rest(soft) then accumulated charge reads the garbage value, Mostly the garbage value is -32767 */
 
@@ -213,8 +220,28 @@ void BMS_SOC_Update(volatile int32_t BQ_AccumulatedDischarge, volatile uint8_t c
 		EEPROM_SOC_UpdateStatus = 0;
 		EEPROM_AvailableCapacityBackup = 0;
     }
+    else if((averageCellVoltage >= 3470) && (minCellVoltage >= chargeTerminationConfig.minCellThreshold) && (SOC_ChargePercentage < 100) &&
+    		(cellVoltageAndCurrent.CC2_Current <= (BMS_Max_Ah_Capacity / 10)) && (cellVoltageAndCurrent.CC2_Current >= CHARGE_CURRENT_THRESHOLD))
+    {
+    	SOC_CalibrationAccumulator += (SOC_CalibrationAccumulator == -1) ? 1 : loopSpeed;
 
-    if((BQ_Faults.PUV_Fault == 1) || (CUV_Fault == 1) || (chargeTerminationStatus == 1))
+    	if(SOC_CalibrationAccumulator >= 5000)
+    	{
+        	sendCommandOnlySubCommand(RESET_PASSQ);
+
+    		BQ_AccumulatedDischargePreviousValue = 0;
+
+    		controllerAccumulatedDischarge = -(BMS_Max_Ah_Capacity - (BMS_Max_Ah_Capacity / 100) * 100/*100% set point*/);
+
+    		BMS_SOC_CalibrationFlag = SOC_RESET_NOT_ALLOWED;
+    	}
+    }
+    else if(SOC_CalibrationAccumulator > -1)
+    {
+    	SOC_CalibrationAccumulator -= (SOC_CalibrationAccumulator <= loopSpeed) ? (SOC_CalibrationAccumulator + 1) : loopSpeed;
+    }
+
+    if((BQ_Faults.PUV_Fault == 1) || (BQ_Faults.CUV_Fault == 1) || (chargeTerminationStatus == 1))
 	{
 		if( (BMS_SOC_CalibrationFlag == SOC_INITIALIZED) || (BMS_SOC_CalibrationFlag == SOC_RESET_ALLOWED) )
 		{
@@ -227,7 +254,7 @@ void BMS_SOC_Update(volatile int32_t BQ_AccumulatedDischarge, volatile uint8_t c
 			{
 				controllerAccumulatedDischarge = 0;
 			}
-			else if((CUV_Fault == 1) || (BQ_Faults.PUV_Fault == 1))
+			else if((BQ_Faults.CUV_Fault == 1) || (BQ_Faults.PUV_Fault == 1))
 			{
 				controllerAccumulatedDischarge = BMS_Initial_Ah_Capacity * -1;
 			}
@@ -236,7 +263,7 @@ void BMS_SOC_Update(volatile int32_t BQ_AccumulatedDischarge, volatile uint8_t c
         }
 	}
 
-    if((BMS_SOC_CalibrationFlag != SOC_INITIALIZED) && (CUV_Fault == 0) && (chargeTerminationStatus == 0) && (BQ_Faults.PUV_Fault == 0))
+    if((BMS_SOC_CalibrationFlag != SOC_INITIALIZED) && (BQ_Faults.CUV_Fault == 0) && (chargeTerminationStatus == 0) && (BQ_Faults.PUV_Fault == 0))
     {
     	BMS_SOC_CalibrationFlag = SOC_RESET_ALLOWED;
     }

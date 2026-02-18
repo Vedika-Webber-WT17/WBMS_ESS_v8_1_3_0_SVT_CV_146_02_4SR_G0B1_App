@@ -162,7 +162,7 @@ void checkAndUpdate_MOSFET_InitialStatus(void);		/*Below function control DCHG, 
 /*Function filter voltage spike comes due to autonomous balancing*/
 uint16_t filterCellVoltage(int16_t cellVoltage[], const uint8_t cellBalanceFlag[] );
 
-void BMS_SOC_Update(int32_t accumulatedCharge, uint8_t chargeTerminationStatus,uint8_t presentStateStatus, uint8_t CUV_Fault);
+void BMS_SOC_Update(int32_t accumulatedCharge, uint8_t chargeTerminationStatus,uint8_t presentStateStatus, int32_t loopSpeed);
 
 void analyzeRegenerationCurrent(int32_t current, int32_t loopSpeed);
 

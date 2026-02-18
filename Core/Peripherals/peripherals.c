@@ -59,6 +59,8 @@ void Timer_Initialize(void)
 
 	HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_3);
 	__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, (uint32_t)0);	/*PWM OFF during initialization*/
+
+	RTC_DataFromSerialPort.Hour_Format = HOURFORMAT_24;		/*Default 24 hour format*/
 }
 
 #if (CAN_PROTOCOL_FEATURE_STATUS == FEATURE_ENABLE)
@@ -138,12 +140,30 @@ void CAN_2_Initialization(void)
 extern volatile uint8_t perviousDate;
 void update_System_RTC(void)
 {
+	uint8_t minutesDifference = 0;
+
 	/*Time update request from Serial Port*/
 	if((RTC_DataFromSerialPort.dateUpdateStatus == 1) && (RTC_DataFromSerialPort.timeUpdateStatus == 1))
 	{
+		if(((RTC_Time.Minutes == 59) && (RTC_DataFromSerialPort.minutes == 1)) || ((RTC_Time.Minutes == 1) && (RTC_DataFromSerialPort.minutes == 59)))
+		{
+			minutesDifference = 1;
+		}
+		else
+		{
+			if(RTC_Time.Minutes > RTC_DataFromSerialPort.minutes)
+			{
+				minutesDifference = RTC_Time.Minutes - RTC_DataFromSerialPort.minutes;
+			}
+			else
+			{
+				minutesDifference = RTC_DataFromSerialPort.minutes - RTC_Time.Minutes;
+			}
+		}
+
 		/*If time difference is detected, then the actual RTC is updated*/
 		if((RTC_Date.Date != RTC_DataFromSerialPort.date) || (RTC_Date.Month != RTC_DataFromSerialPort.month) || (RTC_Date.Year != (RTC_DataFromSerialPort.year % 100)) ||
-				(RTC_Time.Hours != RTC_DataFromSerialPort.hour) || (RTC_Time.Minutes != RTC_DataFromSerialPort.minutes))
+				(RTC_Time.Hours != RTC_DataFromSerialPort.hour) || ((RTC_Time.Minutes != RTC_DataFromSerialPort.minutes) && (minutesDifference >= 2)))
 		{
 			RTC_DataFromSerialPort.system_RTC_UpdateStatus = RTC_UPDATE_ALLOWED;
 		}

@@ -6,8 +6,12 @@
  */
 
 #include "bms_config.h"
-#include "sd_card_update.h"
 #include "wec_std_library.h"
+
+#include "bms_auto_addressing.h"
+
+#include "precharge_feature_update.h"
+#include "sd_card_update.h"
 
 volatile uint8_t perviousDate;
 #if (MICRO_SD_CARD_FEATURE_STATUS == FEATURE_ENABLE)
@@ -92,6 +96,12 @@ extern volatile uint32_t uSD_CardRetryAccumulator;
 
 extern char USERPath[4];
 extern Diskio_drvTypeDef  USER_Driver;
+
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+extern volatile Struct_PCHG_Control_Data PCHG_Control_Data;
+extern volatile Struct_PCHG_DutyLimitDuringNoCurrent PCHG_DutyLimitData;
 /*******Extern data section end*******/
 
 void softwareDelay(volatile int32_t counter)
@@ -194,20 +204,28 @@ FRESULT SD_Card_DataUpdate(void)
 				( (BQ_Faults.reverseCurrentFault << 15) | (BQ_Faults.UTF_Fault << 14) | (0 << 13) |  (BQ_Faults.UTD_Fault << 12) | (BQ_Faults.UTC_Fault << 11) | (BQ_Faults.OTINT_Fault << 10) | (BQ_Faults.OTF_Fault << 9) | (BQ_Faults.OTD_Fault << 8)) |
 				((BQ_Faults.OTC_Fault << 7) | (BQ_Faults.SCD_Fault << 6) |  (BQ_Faults.OCD_Fault << 5) |  (BQ_Faults.OCC_Fault << 4) | (BQ_Faults.PUV_Fault << 3) | (BQ_Faults.POV_Fault << 2) | (BQ_Faults.CUV_Fault << 1) | BQ_Faults.COV_Fault);
 
-		WEC_STD_Library_sprintf((char *)buffer, "%d, %d, %u, %d, %d, %d, %d, %d, %d, %d, %u, %u, %u, %d, %d, %d, %d, %d, %d, %d, %d, %u, %u, %u, %d, %d,"
+		WEC_STD_Library_sprintf((char *)buffer, "%d:%d:%d::%d:%d:%d, %d, %d, %u, %d, %d, %d, %d, %d, %d, %d, %u, %u, %u, %d, %d, %d, %d, %d, %d, %d, %d, %u, %u, %u,"
 				" %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, "
 				"%d, %d, %d, %d:%d:%d:%d, %d\r\n",
+				RTC_Date.Date, RTC_Date.Month, RTC_Date.Year, RTC_Time.Hours, RTC_Time.Minutes, RTC_Time.Seconds,
 				RTC_TimeAccumulator, BMS_RestartCounter, BMS_PresentStateStatus.presentStateStatus, cellVoltageAndCurrent.stackVoltage, cellVoltageAndCurrent.CC2_Current,
 				maxCellVoltage, minCellVoltage, averageCellVoltage, controllerAccumulatedCharge, BMS_CycleCount,
 				BQ_WriteBalanceFlagFromSubCommand, IgnitionKeyStatus, chargeTerminationStatus, temperatureInCelsius.BQ_CFETOFF_Temp, temperatureInCelsius.BQ_HDQ_Temp,
 				temperatureInCelsius.BQ_TS3_Temp, temperatureInCelsius.controller_TS1_Temp, temperatureInCelsius.controller_TS2_Temp, temperatureInCelsius.controller_TS3_Temp, temperatureInCelsius.BQ_InternalTemp,
-				temperatureInCelsius.controller_TS4_Temp, faultBits, BQ_ReedBack_CHGFET_Status, BQ_ReedBack_DSGFET_Status, RTC_Date.Date, config_File.presentFileNumber,
+				temperatureInCelsius.controller_TS4_Temp, faultBits, BQ_ReedBack_CHGFET_Status, BQ_ReedBack_DSGFET_Status,
 
 				cellVoltageAndCurrent.cellVoltage[0], cellVoltageAndCurrent.cellVoltage[1], cellVoltageAndCurrent.cellVoltage[2], cellVoltageAndCurrent.cellVoltage[3], cellVoltageAndCurrent.cellVoltage[4], cellVoltageAndCurrent.cellVoltage[5],
 				cellVoltageAndCurrent.cellVoltage[6], cellVoltageAndCurrent.cellVoltage[7], cellVoltageAndCurrent.cellVoltage[8], cellVoltageAndCurrent.cellVoltage[9], cellVoltageAndCurrent.cellVoltage[10], cellVoltageAndCurrent.cellVoltage[11],
-				cellVoltageAndCurrent.cellVoltage[12], cellVoltageAndCurrent.cellVoltage[13], cellVoltageAndCurrent.cellVoltage[14], cellVoltageAndCurrent.cellVoltage[15],
+				cellVoltageAndCurrent.cellVoltage[12], cellVoltageAndCurrent.cellVoltage[13], cellVoltageAndCurrent.cellVoltage[14], cellVoltageAndCurrent.cellVoltage[15], cellVoltageAndCurrent.PACK_PinVoltage,
 
-				cellVoltageAndCurrent.PACK_PinVoltage, ((highTemperatureAlarmStatus << 3) | (thermalRunawayStatus << 2) | (chargerConnectionStatus << 1) | 0), (100 - SOH_DropPercentage), CLIENT_UNQ_NUMBER, BMS_SERIES, BMS_SOFTWARE_UPDATE, BMS_CONFIG_MODIFY_COUNT, BMS_FIRMWARE_MINOR_UPDATE);
+#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
+				((autoAddressNodeData.overloadNodeFlag << 11) | (autoAddressNodeData.IdenticalNodeFlag << 10) | (autoAddressNodeData.autoAddressSlaveFlag << 9) |
+										(autoAddressNodeData.masterNodeFlag << 8) | (autoAddressNodeData.autoAddressingState << 6) |
+#else
+										(
+#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+				(PCHG_DutyLimitData.dutyLimitFlag << 5) | (PCHG_Control_Data.PCHGFET_AllowFlag << 4) | (highTemperatureAlarmStatus << 3) | (thermalRunawayStatus << 2) | (chargerConnectionStatus << 1) | 0),
+				(100 - SOH_DropPercentage), CLIENT_UNQ_NUMBER, BMS_SERIES, BMS_SOFTWARE_UPDATE, BMS_CONFIG_MODIFY_COUNT, BMS_FIRMWARE_MINOR_UPDATE);
 
 		byteWriteRequest = WEC_STD_Library_strlen((const char *)buffer);
 		fresult = f_write((FIL *)&data_File.fil, (uint8_t *)buffer, byteWriteRequest, &byteWritten);
@@ -359,8 +377,8 @@ static FRESULT SD_Card_OpenFiles(void)
 		{
 			data_File.fileOpenStatus = 1;
 
-			WEC_STD_Library_sprintf((char *)buffer, "Accumulated Seconds, RestartCounter, presentStateStatus, BAT Volt, BAT Current, maxCellVoltage, minCellVoltage, averageCellVoltage, capacity, CycleCount,"
-					" BalanceFlagFromSubCommand, IgnitionKeyStatus, full Charge Status, TS1, TS2, TS3, TS4, TS5, TS6, InternalTemp, FET Temp, faultBits, CHGFET_Status, DSGFET_Status, Date, presentFileNumber,"
+			WEC_STD_Library_sprintf((char *)buffer, "Time(D:M:Y::H:M:S), Accumulated Seconds, RestartCounter, presentStateStatus, BAT Volt, BAT Current, maxCellVoltage, minCellVoltage, averageCellVoltage, capacity, CycleCount,"
+					" BalanceFlagFromSubCommand, IgnitionKeyStatus, full Charge Status, TS1, TS2, TS3, TS4, TS5, TS6, InternalTemp, FET Temp, faultBits, CHGFET_Status, DSGFET_Status,"
 					" C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11, C12, C13, C14, C15, C16, Pack Volt, BMS Status 2, SOH, SW Version, MR\r\n");
 
 			byteWriteRequest = WEC_STD_Library_strlen((const char *)buffer);

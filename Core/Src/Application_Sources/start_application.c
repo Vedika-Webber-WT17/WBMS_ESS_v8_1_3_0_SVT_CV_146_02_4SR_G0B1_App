@@ -297,6 +297,7 @@ volatile uint8_t clearAlarmStatus = 0;	/*written by @PendSV_Handler @HAL_GPIO_EX
 
 /*written by @HAL_TIM_PeriodElapsedCallback, @PendSV_Handler and read by @PendSV_Handler*/
 volatile int16_t loopTimeCompensationAccumulator = 0;
+static int16_t loopTimeCompensationAccumulatorSnapshot;
 #endif
 
 /*Written by @task_habdler and read by @SENATLA_Charger_CAN_CommunicationSetup*/
@@ -1258,7 +1259,7 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		BQ_AccumulatedChargeIntegralPart = *(int *)buffer;
         BQ_AccumulatedChargeIntegralPart *= BMS_USER_AMP;
 
-        BMS_SOC_Update(BQ_AccumulatedChargeIntegralPart, chargeTerminationStatus, BMS_PresentStateStatus.presentStateStatus, BQ_Faults.CUV_Fault);
+        BMS_SOC_Update(BQ_AccumulatedChargeIntegralPart, chargeTerminationStatus, BMS_PresentStateStatus.presentStateStatus, BMS_LoopSpeed);
 
         if(cycleCount_EEPROM_UpdateStatus == 1)
         {
@@ -1293,10 +1294,18 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 		{
 			prechargeAnalysis(cellVoltageAndCurrent.CC2_Current, PCHG_Control_Data.PCHG_LoopSpeedAccumulator);
 
-			HAL_Delay((BMS_LoopSpeed - loopTimeCompensationAccumulator > 100) ? 100: (((BMS_LoopSpeed - loopTimeCompensationAccumulator) > 0) ? (BMS_LoopSpeed - loopTimeCompensationAccumulator) : 1));
+			loopTimeCompensationAccumulatorSnapshot = BMS_LoopSpeed - loopTimeCompensationAccumulator;
+
+			if(loopTimeCompensationAccumulatorSnapshot < 0)
+			{
+				loopTimeCompensationAccumulatorSnapshot = 0;
+			}
+
+			HAL_Delay((loopTimeCompensationAccumulatorSnapshot > 100) ? 100: loopTimeCompensationAccumulatorSnapshot);
+
 		}
 		loopTimeCompensationAccumulator = 0;
-
+		loopTimeCompensationAccumulatorSnapshot = 0;
 
 #else
 		writeWithDirectCommand(ALARM_STATUS, 0xFFFF);			/*Clear Alarm status*/

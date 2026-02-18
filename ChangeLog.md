@@ -241,3 +241,11 @@
 
 5\. Capacity is changed from 50Ah to 200 Ah.
 
+## HW:54, SW:8.1.4.6.S, CV:0.19.43.0.2
+
+1\. Time format is default initialised to 24.
+
+2\. During CAN tool connection if minutes changes, it set back to CAN tool minutes due to some seconds mismatch. The bug is fixed \& now at least 2 minutes difference required to reset the RTC time.
+
+3\. BMS restart due to 100 mSec loop, logic is improved.
+
