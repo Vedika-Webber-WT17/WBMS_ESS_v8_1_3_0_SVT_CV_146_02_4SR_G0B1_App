@@ -249,3 +249,7 @@
 
 3\. BMS restart due to 100 mSec loop, logic is improved.
 
+## HW:54, SW:8.2.0.6.S, CV:0.19.43.0.3
+
+1\. Node sorting bug is fixed.
+

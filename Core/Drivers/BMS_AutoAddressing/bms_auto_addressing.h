@@ -15,7 +15,7 @@
 #define AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT			(20 - 1)		/*As itself is 1 node, so we need to exclude it in counting*/
 #define AUTO_ADDRESS_STATE_CHANGE_DURATION			15000		/*In mSec*/
 
-#define TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH		100			/*In count*/
+#define TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH		200			/*In count*/
 #define AUTO_ADDRESS_GENERIC_DATA_ANALYSIS_TIMEOUT	50			/*In mSec*/
 
 #ifndef __weak
@@ -66,30 +66,58 @@ typedef struct
 typedef struct
 {
 	int32_t availableCapacity;
+	uint32_t BMS_SerialNumber;
 
 	int32_t BAT_Voltage;
 	int32_t current;
-	uint8_t ignitionKeyStatus;
-	uint8_t chargeDetectStatus;
-	uint8_t chargeTerminationStatus;
 	uint8_t SOC;
 
 	int16_t maxCellVoltage;
 	int16_t minCellVoltage;
 	int16_t maxCellTemperature;
 	int16_t minCellTemperature;
-	//int8_t cellTemperature[TOTAL_TEMP_SENSOR - 1];
 	int8_t AFE_Temperature;
 	int8_t MOSFET_Temperature;
 
-	uint8_t CMOS_Status;
-	uint8_t DMOS_Status;
-	Struct_Node_Faults nodeFaults;
-	uint8_t safetyFaultStatus;
-	uint8_t permanentFaultStatus;
+	uint8_t CMOS_Status				: 1;
+	uint8_t DMOS_Status				: 1;
+	uint8_t ignitionKeyStatus		: 1;
+	uint8_t chargeDetectStatus		: 1;
+	uint8_t chargeTerminationStatus	: 1;
+	uint8_t SD_CardFlag				: 1;
+	uint8_t safetyFaultStatus		: 1;
+	uint8_t permanentFaultStatus	: 1;
 	uint16_t safetyFaultBits;
 	uint16_t permanentFaultBits;
+	Struct_Node_Faults nodeFaults;
+	uint8_t thermalRunawayFlag		: 1;
+	uint8_t highTemperatureFlag		: 1;
 
+	int16_t cellVoltages[BMS_MAX_CELL_CAPACITY];
+
+	int8_t cellTemperatureSensor[TOTAL_TEMP_SENSOR - 1];
+	uint16_t balancingFlag;
+
+	uint16_t CV_Client_ID;
+	uint16_t CV_Updates;
+	uint8_t CV_Series;
+	uint8_t CV_ConfigModifyCount;
+	uint8_t CV_MinorUpdates;
+	uint8_t numberCellsInSeries;
+
+	uint32_t BMS_Uptime;
+	uint16_t averageCellVoltage;
+	uint16_t restartCount;
+
+	uint16_t cycleCount;
+	uint8_t SOH;
+	uint8_t PCHGFET_AllowFlag		: 1;
+	uint8_t dutyLimitFlag			: 1;
+	uint8_t cellBalancingTimeout	: 1;
+	uint8_t sleepStatus				: 1;
+	uint8_t systemState				: 2;
+	uint8_t PCHG_DutyCycle;
+	int16_t PCHG_StateHoldAccumulator;
 }Struct_NodeData;
 
 typedef struct
@@ -129,6 +157,7 @@ typedef struct
 
 	int16_t maxCellVoltage;
 	int16_t minCellVoltage;
+	int32_t averageCellVoltage;
 
 	uint16_t average_SOC;
 
@@ -145,6 +174,9 @@ typedef struct
 	Struct_Node_Faults faults;
 	uint8_t allNodeSafetyFault;
 	uint8_t anyNodepermanentFault;
+
+	uint8_t thermalRunawayFlag;
+	uint8_t highTemperatureFlag;
 }Struct_NodeSummary;
 
 typedef struct
@@ -187,6 +219,19 @@ typedef struct
 	int32_t dataAnalysisTimeout;
 }Struct_Auto_Address_Generic_CAN_Data;
 
+typedef enum
+{
+	MASTER_NODE_DATA,
+	ROTATIONAL_NODE_DATA,
+	SPECIFIC_SLAVE_DATA
+}Enum_BMS_Node_Type;
+
+typedef struct
+{
+	Enum_BMS_Node_Type BMS_NodeType;
+	uint32_t slaveNumber;
+}Struct_BMS_Node_Data;
+
 __weak void sendNodeChangeRequest(uint32_t BMS_Node_ID, uint8_t assigned_ID);
 __weak void sendNodeChangeResponse(uint32_t BMS_Node_ID, uint8_t requested_ID, uint8_t response);
 
@@ -197,4 +242,5 @@ void sort_BMS_NodesInAscendingOrder(void);
 void NON_CAN_ChargerLogicAnalysis(int32_t loopSpeed);
 void analyseGeneric_CAN_Data(int32_t loopSpeed);
 
+void send_HV_MasterDataToSlave(uint8_t slaveNode_ID);
 #endif /* DRIVERS_BMS_AUTOADDRESSING_BMS_AUTO_ADDRESSING_H_ */

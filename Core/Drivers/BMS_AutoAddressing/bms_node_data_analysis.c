@@ -19,6 +19,10 @@ volatile Struct_Auto_Address_Generic_CAN_Data autoAddressGeneric_CAN_Data =
 			.dataAnalysisTimeout = -1
 	};
 
+volatile uint32_t highVolt_BMS_SerialNumber;
+volatile uint8_t highVolt_BMS_SerialNumberFlag;
+volatile uint8_t broadcast_ID_Enable;
+
 /*Extern section start*/
 extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
 extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
@@ -58,14 +62,15 @@ static void checkAndUpdateData(Struct_Auto_Address_CAN_Data_Buffer CAN_Data)
 	{
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].availableCapacity = (((int32_t)CAN_Data.data[7] << 24) | ((int32_t)CAN_Data.data[6] << 16) |
 																				((int32_t)CAN_Data.data[5] << 8) | (int32_t)CAN_Data.data[4]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].BMS_SerialNumber = (((int32_t)CAN_Data.data[3] << 24) | ((int32_t)CAN_Data.data[2] << 16) |
+																				((int32_t)CAN_Data.data[1] << 8) | (int32_t)CAN_Data.data[0]);
 	}
 	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F1)
 	{
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].BAT_Voltage 	= (((uint32_t)CAN_Data.data[1] << 8) | (uint32_t)CAN_Data.data[0]) * 10;
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].current 		= (((uint32_t)CAN_Data.data[5] << 24) | ((uint32_t)CAN_Data.data[4] << 16) |
 																			((uint32_t)CAN_Data.data[3] << 8) | (uint32_t)CAN_Data.data[2]);
-
-		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].SOC 						= CAN_Data.data[7];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].SOC 			= CAN_Data.data[7];
 
 	}
 	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F2)	/*0x1801A1F2*/
@@ -112,6 +117,94 @@ static void checkAndUpdateData(Struct_Auto_Address_CAN_Data_Buffer CAN_Data)
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.SUV_PF 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits >> 3) & 0x1;
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.SCDL_PF 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits >> 5) & 0x1;
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].nodeFaults.OCDL_PF 		= (autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].permanentFaultBits >> 6) & 0x1;
+
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].thermalRunawayFlag 		= (CAN_Data.data[3] >> 0) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].highTemperatureFlag 		= (CAN_Data.data[3] >> 1) & 0x1;
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F4)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[0]	= (((int16_t)CAN_Data.data[1] << 8) | (int16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[1]	= (((int16_t)CAN_Data.data[3] << 8) | (int16_t)CAN_Data.data[2]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[2]	= (((int16_t)CAN_Data.data[5] << 8) | (int16_t)CAN_Data.data[4]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[3]	= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F5)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[4]	= (((int16_t)CAN_Data.data[1] << 8) | (int16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[5]	= (((int16_t)CAN_Data.data[3] << 8) | (int16_t)CAN_Data.data[2]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[6]	= (((int16_t)CAN_Data.data[5] << 8) | (int16_t)CAN_Data.data[4]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[7]	= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F6)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[8]	= (((int16_t)CAN_Data.data[1] << 8) | (int16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[9]	= (((int16_t)CAN_Data.data[3] << 8) | (int16_t)CAN_Data.data[2]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[10]	= (((int16_t)CAN_Data.data[5] << 8) | (int16_t)CAN_Data.data[4]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[11]	= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F7)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[12]	= (((int16_t)CAN_Data.data[1] << 8) | (int16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[13]	= (((int16_t)CAN_Data.data[3] << 8) | (int16_t)CAN_Data.data[2]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[14]	= (((int16_t)CAN_Data.data[5] << 8) | (int16_t)CAN_Data.data[4]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellVoltages[15]	= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F8)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellTemperatureSensor[0]	= CAN_Data.data[0];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellTemperatureSensor[1]	= CAN_Data.data[1];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellTemperatureSensor[2]	= CAN_Data.data[2];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellTemperatureSensor[3]	= CAN_Data.data[3];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellTemperatureSensor[4]	= CAN_Data.data[4];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellTemperatureSensor[5]	= CAN_Data.data[5];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].balancingFlag				= (((uint16_t)CAN_Data.data[7] << 8) | (uint16_t)CAN_Data.data[6]);
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002F9)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].CV_Client_ID			= (((uint16_t)CAN_Data.data[1] << 8) | (uint16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].CV_Series				= CAN_Data.data[2];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].CV_Updates			= (((uint16_t)CAN_Data.data[4] << 8) | (uint16_t)CAN_Data.data[3]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].CV_ConfigModifyCount	= CAN_Data.data[5];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].CV_MinorUpdates		= CAN_Data.data[6];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].numberCellsInSeries	= CAN_Data.data[7];
+	}
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002FA)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].restartCount			= (((uint16_t)CAN_Data.data[1] << 8) | (uint16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].BMS_Uptime			= (((int32_t)CAN_Data.data[5] << 24) | ((int32_t)CAN_Data.data[4] << 16) |
+																						((int32_t)CAN_Data.data[3] << 8) | (int32_t)CAN_Data.data[2]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].averageCellVoltage	= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
+	}
+	else if(CAN_Data.CAN_ID == 0x1801A2FB)
+	{
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cycleCount			= (((uint16_t)CAN_Data.data[1] << 8) | (uint16_t)CAN_Data.data[0]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].PCHGFET_AllowFlag 	= (CAN_Data.data[2] >> 0) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].dutyLimitFlag 		= (CAN_Data.data[2] >> 1) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cellBalancingTimeout 	= (CAN_Data.data[2] >> 2) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].sleepStatus 			= (CAN_Data.data[2] >> 3) & 0x1;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].systemState 			= (CAN_Data.data[2] >> 4) & 0x3;
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].PCHG_DutyCycle		= CAN_Data.data[3];
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].PCHG_StateHoldAccumulator			= (((uint16_t)CAN_Data.data[5] << 8) | (uint16_t)CAN_Data.data[4]);
+		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].SOH					= CAN_Data.data[6];
+	}
+	else if(CAN_Data.CAN_ID == 0x18100002U)
+	{
+		if(CAN_Data.data[0] == 2)
+		{
+			highVolt_BMS_SerialNumber = (((uint32_t)CAN_Data.data[7] << 24) | ((uint32_t)CAN_Data.data[6] << 16) | ((uint32_t)CAN_Data.data[5] << 8) | (uint32_t)CAN_Data.data[4]);
+
+			if(highVolt_BMS_SerialNumber <= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT)
+			{
+				highVolt_BMS_SerialNumberFlag = 1;
+			}
+		}
+	}
+	else if(CAN_Data.CAN_ID == 0x18010B79)
+	{
+		if((CAN_Data.data[4] == highVolt_BMS_SerialNumber) || (CAN_Data.data[4] == 0/*For all node*/))
+		{
+			broadcast_ID_Enable		= (CAN_Data.data[0] >> 0) & 0x1;
+		}
 	}
 	/*********Data filtering section end********/
 
@@ -288,8 +381,8 @@ void analyseGeneric_CAN_Data(int32_t loopSpeed)
 	autoAddressGeneric_CAN_Data.dataAnalysisTimeout 	= -1;
 	autoAddressUnassigned_Rx_Data.dataLockFlag 			= 1;
 
-	if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
-	{
+//	if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
+//	{
 		if(autoAddressGeneric_CAN_Data.totalDataReceived != 0)
 		{
 			for(uint16_t count = 0; count <= TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH; count++)
@@ -306,12 +399,12 @@ void analyseGeneric_CAN_Data(int32_t loopSpeed)
 				}
 			}
 		}
-	}
-	else if(autoAddressGeneric_CAN_Data.totalDataReceived != 0)
-	{
-		autoAddressGeneric_CAN_Data.totalDataReceived 	= 0;
-		autoAddressGeneric_CAN_Data.transmitDataIndex 	= 0;
-	}
+//	}
+//	else if(autoAddressGeneric_CAN_Data.totalDataReceived != 0)
+//	{
+//		autoAddressGeneric_CAN_Data.totalDataReceived 	= 0;
+//		autoAddressGeneric_CAN_Data.transmitDataIndex 	= 0;
+//	}
 
 	autoAddressUnassigned_Rx_Data.dataLockFlag 			= 0;
 	autoAddressGeneric_CAN_Data.dataAnalysisTimeout 	= -1;

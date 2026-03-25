@@ -206,39 +206,23 @@ int32_t PI_LoopAnalysis(int32_t inputSignal, int32_t loopSpeed)
 
 void prechargeAnalysis(int32_t inputSignal, int32_t loopSpeed)
 {
-//	uint8_t temporaryBuffer[2];
-//	int16_t tempCurrent_16_bitRead = 0;
 	uint8_t faultStatus = 0;
-
 
 	faultStatus = (BQ_Faults.POV_Fault == 1) || (BQ_Faults.COV_Fault == 1) || (BQ_Faults.OTC_Fault == 1) || (BQ_Faults.OTF_Fault == 1) || (BQ_Faults.UTF_Fault == 1) ||
 			(BQ_Faults.UTC_Fault == 1) || (thermalRunawayStatus == 1) || (highTemperatureAlarmStatus == 1) || (BQ_Faults.reverseCurrentFault == 1);
 
 	PCHG_Control_Data.PCHG_LoopSpeedAccumulator = 0;
 
-//	readWithDirectCommand(CC2_CURRENT, temporaryBuffer, 2);
-//    tempCurrent_16_bitRead = (int16_t)((int16_t)temporaryBuffer[0] /*In LSB*/ | ( ((int16_t)temporaryBuffer[ 1]) << 8 ) /*In MSB*/);
-//    CC2_Current = (int32_t)tempCurrent_16_bitRead * 10;
-
     getDataFromSubCommand(DASTATUS5, buffer, 22);
     AFE_CC3_Current = (int16_t)((int16_t)buffer[20] | ((int16_t)buffer[21] << 8));
 
     CC2_Current = AFE_CC3_Current * 10;
 
-    //analyse_ADC_BasedPackVoltage();
-
 	PI_LoopAnalysis(CC2_Current, loopSpeed);
 
-	if(/*(NON_CAN_ChargerAllowFlag == 1) &&*/(faultStatus == 0) && (BQ_Faults.PermanentFail == 0) && ((chargerDetectionFlag == 1) || (chargerConnectionStatus == 1)))
+	if((faultStatus == 0) && (BQ_Faults.PermanentFail == 0) && ((chargerDetectionFlag == 1) || (chargerConnectionStatus == 1)))
 	{
-//#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-//		if((((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (cellVoltageAndCurrent.stackVoltage >= (autoAddressNodeData.nodeSummary.max_BAT_Voltge - PRECHARGE_START_BAT_VOLT_DELTA))) ||
-//				((autoAddressNodeData.autoAddressingState == ADDRESSING_INIT) && (cellVoltageAndCurrent.stackVoltage >= (cellVoltageAndCurrent.PACK_PinVoltage - PRECHARGE_START_BAT_VOLT_DELTA)))) &&
-//				(BQ_Faults.OCC_Fault == 0) && (PCHG_Control_Data.PCHG_StateFlag == 0))
-//
-//#else
 		if((cellVoltageAndCurrent.stackVoltage >= (cellVoltageAndCurrent.PACK_PinVoltage - PRECHARGE_START_BAT_VOLT_DELTA)) && (BQ_Faults.OCC_Fault == 0) && (PCHG_Control_Data.PCHG_StateFlag == 0))
-//#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 		{
 			if(PCHG_Control_Data.CHGFET_AllowFlag == 0)
 			{

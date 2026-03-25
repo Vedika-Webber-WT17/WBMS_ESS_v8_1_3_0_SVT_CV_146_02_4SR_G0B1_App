@@ -13,8 +13,8 @@
 #define BMS_HW_VERSION							54				/*2 Byte*/
 
 #define BMS_SW_VERSION_MAJOR					8				/*1 Byte*/
-#define BMS_SW_VERSION_MINOR					1				/*1 Byte*/
-#define BMS_SW_VERSION_PATCH					4				/*2 Byte*/	/*Bug Fix Count*/
+#define BMS_SW_VERSION_MINOR					2				/*1 Byte*/
+#define BMS_SW_VERSION_PATCH					0				/*2 Byte*/	/*Bug Fix Count*/
 #define BMS_SW_VERSION_FEATURE					6				/*1 Byte*/
 #define BMS_SW_VERSION_STATUS					'S'				/*1 Byte*/	/*s: Stable, D: Developing Stage*/
 
@@ -22,7 +22,7 @@
 #define BMS_SERIES								19 								/*1 Byte*/
 #define BMS_SOFTWARE_UPDATE						43								/*2 Byte*/
 #define BMS_CONFIG_MODIFY_COUNT					0 								/*1 Byte*/
-#define BMS_FIRMWARE_MINOR_UPDATE				2								/*1 Byte*/
+#define BMS_FIRMWARE_MINOR_UPDATE				3								/*1 Byte*/
 
 /******************Battery Pack Config******************/
 #define BMS_MAX_CELL_CAPACITY					16

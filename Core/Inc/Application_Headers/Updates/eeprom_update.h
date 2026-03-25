@@ -171,6 +171,8 @@
 	uint8_t SOC_UpdateStatus;
 	uint8_t dataValidationStatus;
 	uint8_t skip_SD_CardAccessStatus;
+	uint32_t highVolt_BMS_SerialNumber;
+	uint8_t highVolt_BMS_SerialNumberFlag;
 
  } Struct_EEPROM_Runtime_Extra_Parameter_Data;
 

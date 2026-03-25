@@ -131,6 +131,9 @@ extern volatile uint8_t skip_SD_CardAccess;
 extern volatile Struct_User_Config_Features userConfigFeatures;
 extern volatile uint16_t AFE_SCD_LookUpTable[];
 
+extern volatile uint32_t highVolt_BMS_SerialNumber;
+extern volatile uint8_t highVolt_BMS_SerialNumberFlag;
+
 static void updateUserConfigFrom_EEPROM(Struct_EEPROM_User_Config_Data *userConfig)
 {
     HAL_FLASH_Unlock();
@@ -358,6 +361,12 @@ int16_t powerRestartParameterUpdate(Struct_EEPROM_Runtime_Parameter_Data *EEPROM
 		EEPROM_RuntimeExtraParameter.uptimeBackup = 0;
 		EEPROM_RuntimeExtraParameter.skip_SD_CardAccessStatus = 0;
 		EEPROM_RuntimeExtraParameter.dataValidationStatus = 0;
+	}
+
+	if(EEPROM_RuntimeExtraParameter.highVolt_BMS_SerialNumberFlag == 1)
+	{
+		//highVolt_BMS_SerialNumberFlag 	= 1;
+		highVolt_BMS_SerialNumber 		= EEPROM_RuntimeExtraParameter.highVolt_BMS_SerialNumber;
 	}
 	/*Extra section ends*/
 
@@ -741,6 +750,12 @@ int16_t runtimeParamterUpdate(Struct_EEPROM_Runtime_Parameter_Data *EEPROM_Runti
 		EEPROM_RuntimeExtraParameter.uptimeBackup = RTC_TimeAccumulator;
 
 		EEPROM_RuntimeExtraParameter.skip_SD_CardAccessStatus = skip_SD_CardAccess;
+	}
+
+	if(highVolt_BMS_SerialNumberFlag == 1)
+	{
+		EEPROM_RuntimeExtraParameter.highVolt_BMS_SerialNumberFlag 	= highVolt_BMS_SerialNumberFlag;
+		EEPROM_RuntimeExtraParameter.highVolt_BMS_SerialNumber		= highVolt_BMS_SerialNumber;
 	}
 	/*Extra section ends*/
 

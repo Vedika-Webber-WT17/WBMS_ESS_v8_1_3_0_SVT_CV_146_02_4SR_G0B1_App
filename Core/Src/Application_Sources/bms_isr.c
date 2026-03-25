@@ -149,9 +149,11 @@ extern volatile uint8_t CAN_CommandRequestTransitStatus;
 extern volatile Struct_Auto_Address_Unassigned_Rx_Data autoAddressUnassigned_Rx_Data;
 extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
 
-volatile uint32_t BMS_NodeAddressRingBuffer[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
-volatile uint8_t BMS_NodeFlag[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
+volatile uint32_t BMS_NodeAddressRingBuffer[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT + 2];
+volatile uint8_t BMS_NodeFlag[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT + 2];
 volatile uint8_t BMS_NodeAddressIndex;
+
+volatile Struct_BMS_Node_Data BMS_NodeData;
 
 extern volatile Struct_Auto_Address_Generic_CAN_Data autoAddressGeneric_CAN_Data;
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
@@ -184,7 +186,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 				(((uint32_t)RxData_2[3] << 24) | ((uint32_t)RxData_2[2] << 16) | ((uint32_t)RxData_2[1] << 8) | (uint32_t)RxData_2[0]);
 			BMS_NodeFlag[BMS_NodeAddressIndex] = 1;
 
-			if(BMS_NodeAddressIndex >= (AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT - 1))
+			if(BMS_NodeAddressIndex >= (AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT - 1 + 2))
 			{
 				BMS_NodeAddressIndex = 0;
 			}
@@ -218,7 +220,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 		autoAddressUnassigned_Rx_Data.autoAddressResponseFromSlaveAck 	= RxData_2[6];
 	}
 
-	if((autoAddressUnassigned_Rx_Data.dataLockFlag == 0) && ((RxHeader_2.Identifier & 0xFFF00FFF) >= 0x180001F0) && ((RxHeader_2.Identifier & 0xFFF00FFF) <= 0x1801A204))
+	if((autoAddressUnassigned_Rx_Data.dataLockFlag == 0) && ((RxHeader_2.Identifier & 0xFFF00FFF) >= 0x18000000) && ((RxHeader_2.Identifier & 0xFFF00FFF) <= 0x1811AFFF))
 	{
 		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].CAN_ID = RxHeader_2.Identifier;
 		autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.receivedDataIndex].datalength = (RxHeader_2.DataLength >> 16);
@@ -401,6 +403,34 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
 #endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
 
+		}
+	}
+	else if(RxHeader.Identifier == 0x18010345)/*Request from PC application*/
+	{
+		if(RxData[0] == 18)/*Node selection for CAN data transmit*/
+		{
+			BMS_NodeData.slaveNumber = (((uint32_t)RxData[7] << 24) | ((uint32_t)RxData[6] << 16) | ((uint32_t)RxData[5] << 8) | (uint32_t)RxData[4]);
+
+			if(BMS_NodeData.slaveNumber > AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT)
+			{
+				BMS_NodeData.slaveNumber = 1;
+			}
+
+			if((RxData[1] == 1) && (BMS_NodeData.slaveNumber == 1))
+			{
+				BMS_NodeData.BMS_NodeType = MASTER_NODE_DATA;
+			}
+			else if(RxData[1] == 0)
+			{
+				if(BMS_NodeData.slaveNumber == 0)
+				{
+					BMS_NodeData.BMS_NodeType = ROTATIONAL_NODE_DATA;
+				}
+				else
+				{
+					BMS_NodeData.BMS_NodeType = SPECIFIC_SLAVE_DATA;
+				}
+			}
 		}
 	}
 	/*******************Runtime Configuration Update Section End********************/

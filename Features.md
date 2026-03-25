@@ -242,3 +242,12 @@ HW:54, SW:8.1.4.6.S, CV:0.19.43.0.2
 2. RTC backup is updated during initialisation.
 3. If average cell voltage is >= 3470 mV, current is <= C/10, charge current is flowing, min cell voltage >= 3300 mV for 5 seconds, SOC is calibrated to 100%.
 4. In SD card, RTC time, current limiting circuit & auto addressing information are added.
+
+HW:54, SW:8.2.0.6.S, CV:0.19.43.0.3
+-----------------------------------
+1. Firmware reference is taken from 0.19.43.0.2.
+2. Auto addressing logic is improved.
+3. Separate serial number for parallel CAN communication is implemented (serial number should be updated through parallel CAN node).
+4. New CAN ID are added in parallel path on query & response based. To provide data through single CAN node.
+5. Multi node data visualization through master CAN node is implemented.
+6. New parallel ID are added.

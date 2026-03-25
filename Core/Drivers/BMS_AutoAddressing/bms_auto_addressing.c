@@ -26,7 +26,7 @@ volatile Struct_Auto_Address_Node_Data	autoAddressNodeData =
 		};
 
 /*Extern section start*/
-extern volatile uint32_t user_BMS_SerialNumber;
+extern volatile uint32_t highVolt_BMS_SerialNumber;
 
 extern volatile uint32_t BMS_NodeAddressRingBuffer[];
 extern volatile uint8_t BMS_NodeFlag[];
@@ -35,35 +35,47 @@ extern volatile uint8_t BMS_NodeFlag[];
 /*Function definition section start*/
 static void analyseUnique_ID(void)
 {
+	uint8_t ID_MatchFlag = 0;
 	//uint8_t weakNodeDetectionFlag = 0;
-	for(uint8_t count = 0; count < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count++)
+	for(uint8_t count = 0; count < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT + 2; count++)
 	{
+		ID_MatchFlag = 0;
 		if(BMS_NodeFlag[count] == 1)
 		{
-			if(autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count] >= 3000)
-			{
-				for(uint8_t count2 = 0; count2 < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count2++)
-				{
-					if((autoAddressUnassigned_Rx_Data.nodeSerialNumber[count] == BMS_NodeAddressRingBuffer[count2]) && (BMS_NodeAddressRingBuffer[count2] != 0))
-					{
-						//weakNodeDetectionFlag = 1;
-						autoAddressUnassigned_Rx_Data.tempNodeSerialNumber = BMS_NodeAddressRingBuffer[count2];
-						autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag = 1;
-
-						break;
-					}
-				}
-
-				break;
-			}
-
 			autoAddressUnassigned_Rx_Data.tempNodeSerialNumber = BMS_NodeAddressRingBuffer[count];
 			autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag = 1;
+
+			/*Check for existing node & discard*/
+			for(uint8_t count2 = 0; count2 < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count2++)
+			{
+				if((autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2] == BMS_NodeAddressRingBuffer[count]) && (BMS_NodeAddressRingBuffer[count] != 0))
+				{
+					autoAddressUnassigned_Rx_Data.tempNodeSerialNumber 			= 0;
+					autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag 		= 0;
+					autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count2] = -1;
+
+					if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
+					{
+						autoAddressNodeData.autoAddressingStateChangeAccumulator 	= -1;
+					}
+					ID_MatchFlag = 1;
+					break;
+				}
+			}
+
+			BMS_NodeAddressRingBuffer[count] = 0;
+			BMS_NodeFlag[count] = 0;
+
+			/*If new unique node is detected*/
+			if((autoAddressUnassigned_Rx_Data.tempNodeSerialNumber != 0) && (ID_MatchFlag == 0))
+			{
+				break;
+			}
 		}
 	}
 
-	WEC_STD_Library_memset((void *)BMS_NodeAddressRingBuffer, 0, (AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT * 4));
-	WEC_STD_Library_memset((void *)BMS_NodeFlag, 0, AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT);
+//	WEC_STD_Library_memset((void *)BMS_NodeAddressRingBuffer, 0, (AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT * 4));
+//	WEC_STD_Library_memset((void *)BMS_NodeFlag, 0, AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT);
 }
 
 uint8_t BMS_InitialNodeDetect(int32_t loopSpeed)
@@ -71,40 +83,40 @@ uint8_t BMS_InitialNodeDetect(int32_t loopSpeed)
 //	/*Master node list default update in the 1st place for initialization*/
 //	if(autoAddressUnassigned_Rx_Data.nodeCount == 1)
 //	{
-//		autoAddressUnassigned_Rx_Data.nodeSerialNumber[0] 	= user_BMS_SerialNumber;
+//		autoAddressUnassigned_Rx_Data.nodeSerialNumber[0] 	= highVolt_BMS_SerialNumber;
 //		autoAddressUnassigned_Rx_Data.nodeConnectionFlag[0]	= 1;
 //	}
 
 	analyseUnique_ID();
 
-	/*Check for existing node & discard*/
-	if(autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 1)
-	{
-		for(uint8_t count = 0; count < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count++)
-		{
-			if(user_BMS_SerialNumber == autoAddressUnassigned_Rx_Data.tempNodeSerialNumber)
-			{
-				autoAddressNodeData.IdenticalNodeFlag = 1;
-			}
-
-			if((autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count] == 1) && (autoAddressUnassigned_Rx_Data.tempNodeSerialNumber == autoAddressUnassigned_Rx_Data.nodeSerialNumber[count]))
-			{
-				autoAddressUnassigned_Rx_Data.tempNodeSerialNumber 			= 0;
-				autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag 		= 0;
-				autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count] 	= -1;
-
-				if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
-				{
-					autoAddressNodeData.autoAddressingStateChangeAccumulator 	= -1;
-				}
-
-				break;
-			}
-		}
-	}
+//	/*Check for existing node & discard*/
+//	if(autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 1)
+//	{
+//		for(uint8_t count = 0; count < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count++)
+//		{
+//			if(highVolt_BMS_SerialNumber == autoAddressUnassigned_Rx_Data.tempNodeSerialNumber)
+//			{
+//				autoAddressNodeData.IdenticalNodeFlag = 1;
+//			}
+//
+//			if((autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count] == 1) && (autoAddressUnassigned_Rx_Data.tempNodeSerialNumber == autoAddressUnassigned_Rx_Data.nodeSerialNumber[count]))
+//			{
+//				autoAddressUnassigned_Rx_Data.tempNodeSerialNumber 			= 0;
+//				autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag 		= 0;
+//				autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count] 	= -1;
+//
+//				if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
+//				{
+//					autoAddressNodeData.autoAddressingStateChangeAccumulator 	= -1;
+//				}
+//
+//				break;
+//			}
+//		}
+//	}
 
 	/*If new unique node is detected, then update it to the list*/
-	if(autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 1)
+	if((autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 1) && (autoAddressUnassigned_Rx_Data.tempNodeSerialNumber != 0))
 	{
 		if(autoAddressUnassigned_Rx_Data.nodeCount >= AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT)
 		{
@@ -227,24 +239,24 @@ void sort_BMS_NodesInAscendingOrder(void)
 	{
 		for(uint8_t count2 = 0; count2 < (AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT - count - 1); count2++)
 		{
-			if((autoAddressUnassigned_Rx_Data.nodeSerialNumber[count] > autoAddressUnassigned_Rx_Data.nodeSerialNumber[count + 1]) &&
-					(autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count] == 1) && (autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count + 1] == 1))
+			if((autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2] > autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2 + 1]) &&
+					(autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count2] == 1) && (autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count2 + 1] == 1))
 			{
-				tempData = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count];
-				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count] = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count + 1];
-				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count + 1] = tempData;
+				tempData = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2];
+				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2] = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2 + 1];
+				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2 + 1] = tempData;
 			}
-			else if((autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count] == 0) && (autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count + 1] == 1))
+			else if((autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count2] == 0) && (autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count2 + 1] == 1))
 			{
-				tempData = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count];
-				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count] = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count + 1];
-				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count + 1] = tempData;
+				tempData = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2];
+				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2] = autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2 + 1];
+				autoAddressUnassigned_Rx_Data.nodeSerialNumber[count2 + 1] = tempData;
 
-				autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count] = 1;
-				autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count + 1] = 0;
+				autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count2] = 1;
+				autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count2 + 1] = 0;
 
-				autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count] = autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count + 1];
-				autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count + 1] = -1;
+				autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count2] = autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count2 + 1];
+				autoAddressUnassigned_Rx_Data.nodeConnectionTimeout[count2 + 1] = -1;
 			}
 		}
 	}
@@ -256,7 +268,7 @@ void sort_BMS_NodesInAscendingOrder(void)
 
 void masterNodeanalysis(int32_t loopSpeed)
 {
-	uint32_t tempNodeSerialNumber = user_BMS_SerialNumber;
+	uint32_t tempNodeSerialNumber = highVolt_BMS_SerialNumber;
 
 	for(uint8_t count = 0; count < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count++)
 	{
@@ -267,7 +279,7 @@ void masterNodeanalysis(int32_t loopSpeed)
 	}
 
 	/*master node flag selection section*/
-	if((tempNodeSerialNumber != 0) && (tempNodeSerialNumber == user_BMS_SerialNumber))
+	if((tempNodeSerialNumber != 0) && (tempNodeSerialNumber == highVolt_BMS_SerialNumber))
 	{
 		if(autoAddressNodeData.masterNodeFlag == 0)
 		{
@@ -344,7 +356,7 @@ uint8_t BMS_AddressInitizationControl(int32_t loopSpeed)
 		else	/*If slave BMS, then it responds to master auto address request*/
 		{
 			if((autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterFlag == 1) &&
-					(autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber == user_BMS_SerialNumber))
+					(autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber == highVolt_BMS_SerialNumber))
 			{
 				sendNodeChangeResponse(autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber, autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterValue, 1);
 

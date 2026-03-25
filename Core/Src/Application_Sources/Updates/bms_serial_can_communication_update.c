@@ -33,6 +33,8 @@ static void runtimeParameterUpdateThrough_CAN();
 int16_t send_BMS_ParallelDataThrough_CAN(void);
 void parallel_BMS_Info();
 void ESS_SummaryInfo();
+void ESS_Slave_SummaryInfo();
+static int16_t send_Slave_BMS_BroadcastMessageThrough_CAN(void);
 
 static uint32_t CAN_StatusCheckCounter;
 static uint32_t CAN_TransferStatus;
@@ -225,11 +227,19 @@ static uint32_t CAN_TransmitBase_ID;
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
 static int32_t broadcastUpdateDelayAccumulator = -1;
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
+
+extern volatile uint32_t highVolt_BMS_SerialNumber;
+extern volatile uint8_t highVolt_BMS_SerialNumberFlag;
+extern volatile uint8_t broadcast_ID_Enable;
+extern volatile Struct_BMS_Node_Data BMS_NodeData;
 /*******************Auto Addressing Section End********************/
 /**********extern symbol section end**********/
 
 static int32_t configurationUpdateDelayAccumulator = -1;
 static uint8_t tempBuffer[1];
+
+uint8_t slaveDataSamplingIndex;
+static int32_t slaveDataSamolingTimeout = -1;
 
 /*wait for the transfer complete, using dirty delay*/
 int16_t check_CAN_StatusUsingDirtydelay(uint32_t loopCounts, uint32_t waitCounts)
@@ -290,9 +300,58 @@ int16_t serial_CAN_Communication(int32_t loopSpeed)
 			}
 		}
 
-		send_BMS_BroadcastMessageThrough_CAN();
+		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressNodeData.masterNodeFlag == 1))
+		{
+			if(BMS_NodeData.BMS_NodeType == ROTATIONAL_NODE_DATA)
+			{
+				slaveDataSamolingTimeout += (slaveDataSamolingTimeout == -1) ? 1 : loopSpeed;
+
+				if(slaveDataSamolingTimeout >= 1000)
+				{
+					if(slaveDataSamplingIndex >= autoAddressUnassigned_Rx_Data.nodeCount)
+					{
+						slaveDataSamplingIndex = 0;
+					}
+					else
+					{
+						slaveDataSamplingIndex++;
+					}
+
+					slaveDataSamolingTimeout = 0;
+				}
+			}
+			else if(BMS_NodeData.BMS_NodeType == MASTER_NODE_DATA)
+			{
+				slaveDataSamplingIndex = autoAddressUnassigned_Rx_Data.nodeCount;
+			}
+			else
+			{
+				slaveDataSamplingIndex = BMS_NodeData.slaveNumber - 1;
+
+				slaveDataSamolingTimeout = -1;
+			}
+		}
+		else
+		{
+			slaveDataSamplingIndex = autoAddressUnassigned_Rx_Data.nodeCount;
+		}
+
+
+		if(slaveDataSamplingIndex >= autoAddressUnassigned_Rx_Data.nodeCount)
+		{
+			send_BMS_BroadcastMessageThrough_CAN();
+			ESS_SummaryInfo();
+		}
+		else
+		{
+			send_HV_MasterDataToSlave(autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_SerialNumber);
+
+			send_Slave_BMS_BroadcastMessageThrough_CAN();
+			ESS_Slave_SummaryInfo();
+		}
+
 		parallel_BMS_Info();
-		ESS_SummaryInfo();
+
 #else
 		send_BMS_BroadcastMessageThrough_CAN();
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
@@ -829,6 +888,13 @@ static void runtimeParameterUpdateThrough_CAN()
 		userConfig_EraseStatus = 0;
 	}
 
+    if(highVolt_BMS_SerialNumberFlag == 1)
+    {
+    	runtimeParamterUpdate((Struct_EEPROM_Runtime_Parameter_Data *)&EEPROM_RuntimeParameter);
+
+    	highVolt_BMS_SerialNumberFlag = 0;
+    }
+
 	update_System_RTC();
 }
 
@@ -836,12 +902,22 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 {
 	CAN_TransmitBase_ID = EXTD_TX_ID;
 
-	/*Frame 0 is obsoleted*/
 	/********Frame 1********/
-	CAN_Tx_Data[0] = (user_BMS_SerialNumber & 0xFF);
-	CAN_Tx_Data[1] = (user_BMS_SerialNumber >> 8) & 0xff;
-	CAN_Tx_Data[2] = (user_BMS_SerialNumber >> 16) & 0xff;
-	CAN_Tx_Data[3] = (user_BMS_SerialNumber >> 24) & 0xff;
+	if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
+	{
+		CAN_Tx_Data[0] = (highVolt_BMS_SerialNumber & 0xFF);
+		CAN_Tx_Data[1] = (highVolt_BMS_SerialNumber >> 8) & 0xff;
+		CAN_Tx_Data[2] = (highVolt_BMS_SerialNumber >> 16) & 0xff;
+		CAN_Tx_Data[3] = (highVolt_BMS_SerialNumber >> 24) & 0xff;
+	}
+	else
+	{
+		CAN_Tx_Data[0] = (user_BMS_SerialNumber & 0xFF);
+		CAN_Tx_Data[1] = (user_BMS_SerialNumber >> 8) & 0xff;
+		CAN_Tx_Data[2] = (user_BMS_SerialNumber >> 16) & 0xff;
+		CAN_Tx_Data[3] = (user_BMS_SerialNumber >> 24) & 0xff;
+	}
+
 	CAN_Tx_Data[4] = (BQ_AccumulatedChargeIntegralPart & 0xFF);
 	CAN_Tx_Data[5] = ((BQ_AccumulatedChargeIntegralPart >> 8) & 0xFF);
 	CAN_Tx_Data[6] = ((BQ_AccumulatedChargeIntegralPart >> 16) & 0xFF);
@@ -1514,6 +1590,260 @@ int16_t charger_CAN_Communication(void)
 }
 
 /*******************Auto Addressing Section Start********************/
+static int16_t send_Slave_BMS_BroadcastMessageThrough_CAN(void)
+{
+	CAN_TransmitBase_ID = EXTD_TX_ID;
+
+	/*Frame 0 is obsoleted*/
+	/********Frame 1********/
+	CAN_Tx_Data[0] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_SerialNumber & 0xFF);
+	CAN_Tx_Data[1] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_SerialNumber >> 8) & 0xff;
+	CAN_Tx_Data[2] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_SerialNumber >> 16) & 0xff;
+	CAN_Tx_Data[3] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_SerialNumber >> 24) & 0xff;
+	CAN_Tx_Data[4] = 0;
+	CAN_Tx_Data[5] = 0;
+	CAN_Tx_Data[6] = 0;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0);			/*Extended transmit ID : 0x1801A1F0 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 2********/
+	CAN_Tx_Data[0] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].restartCount & 0xFF);
+	CAN_Tx_Data[1] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].restartCount >> 8) & 0xFF);
+	CAN_Tx_Data[2] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_Uptime & 0xFF);
+	CAN_Tx_Data[3] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_Uptime >> 8) & 0xFF);
+	CAN_Tx_Data[4] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_Uptime >> 16) & 0xFF);
+	CAN_Tx_Data[5] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_Uptime >> 24) & 0xFF);
+	CAN_Tx_Data[6] = 0;	/*Reserved*/
+	CAN_Tx_Data[7] = 0;	/*Reserved*/
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 1);			/*Extended transmit ID : 0x1801A1F1 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 3********/
+	CAN_Tx_Data[0] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].availableCapacity));
+	CAN_Tx_Data[1] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].availableCapacity) + 1 );
+	CAN_Tx_Data[2] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].availableCapacity) + 2 );
+	CAN_Tx_Data[3] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].availableCapacity) + 3 );
+	CAN_Tx_Data[4] = (cellVoltageAndCurrent.PACK_PinVoltage / 10) & 0xff;
+	CAN_Tx_Data[5] = ((cellVoltageAndCurrent.PACK_PinVoltage / 10) >> 8) & 0xff;
+	CAN_Tx_Data[6] = 0;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 2);			/*Extended transmit ID : 0x1801A1F2 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 4********/
+	CAN_Tx_Data[0]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[0]));
+	CAN_Tx_Data[1]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[0]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[1]));
+	CAN_Tx_Data[3]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[1]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[2]));
+	CAN_Tx_Data[5]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[2]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[3]));
+	CAN_Tx_Data[7]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[3]) + 1 );
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 3);			/*Extended transmit ID : 0x1801A1F3 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 5********/
+	CAN_Tx_Data[0]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[4]));
+	CAN_Tx_Data[1]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[4]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[5]));
+	CAN_Tx_Data[3]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[5]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[6]));
+	CAN_Tx_Data[5]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[6]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[7]));
+	CAN_Tx_Data[7]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[7]) + 1 );
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 4);			/*Extended transmit ID : 0x1801A1F4 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 6********/
+	CAN_Tx_Data[0]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[8]));
+	CAN_Tx_Data[1]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[8]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[9]));
+	CAN_Tx_Data[3]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[9]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[10]));
+	CAN_Tx_Data[5]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[10]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[11]));
+	CAN_Tx_Data[7]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[11]) + 1 );
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 5);			/*Extended transmit ID : 0x1801A1F5 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 7********/
+	CAN_Tx_Data[0]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[12]));
+	CAN_Tx_Data[1]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[12]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[13]));
+	CAN_Tx_Data[3]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[13]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[14]));
+	CAN_Tx_Data[5]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[14]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[15]));
+	CAN_Tx_Data[7]  = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellVoltages[15]) + 1 );
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 6);			/*Extended transmit ID : 0x1801A1F6 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 8********/
+	CAN_Tx_Data[0] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BAT_Voltage / 10) & 0xff;
+	CAN_Tx_Data[1] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BAT_Voltage / 10) >> 8) & 0xff;
+	CAN_Tx_Data[2] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].current));
+	CAN_Tx_Data[3] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].current) + 1 );
+	CAN_Tx_Data[4] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].current) + 2 );
+	CAN_Tx_Data[5] = *( (char *)( &autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].current) + 3 );
+	CAN_Tx_Data[6] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].thermalRunawayFlag;
+	CAN_Tx_Data[7] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].highTemperatureFlag;
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xC);			/*Extended transmit ID : 0x1801A1FC */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 9********/
+	CAN_Tx_Data[0] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].maxCellVoltage & 0xFF);
+	CAN_Tx_Data[1] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].maxCellVoltage >> 8);
+	CAN_Tx_Data[2] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].minCellVoltage & 0xFF);
+	CAN_Tx_Data[3] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].minCellVoltage >> 8);
+	CAN_Tx_Data[4] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].maxCellVoltage - autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].minCellVoltage) & 0xFF);
+	CAN_Tx_Data[5] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].maxCellVoltage - autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].minCellVoltage) >> 8);
+	CAN_Tx_Data[6] = ((int16_t)autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].averageCellVoltage & 0xFF);
+	CAN_Tx_Data[7] = ((int16_t)autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].averageCellVoltage >> 8);
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xD);			/*Extended transmit ID : 0x1801A1FD */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 10********/
+	CAN_Tx_Data[0] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].SD_CardFlag;
+	CAN_Tx_Data[1] = 0;
+	CAN_Tx_Data[2] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].balancingFlag & 0xFF); 			/*C0 to C7*/
+	CAN_Tx_Data[3] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].balancingFlag >> 8) & 0xFF); 	/*C8 to C16*/
+	CAN_Tx_Data[4] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].SOC;
+	CAN_Tx_Data[5] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].SOH;
+	CAN_Tx_Data[6] = (((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cycleCount >= 65535) ? 65535 : autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cycleCount) & 0xFF);
+	CAN_Tx_Data[7] = (((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cycleCount >= 65535) ? 65535 : autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cycleCount) >> 0x8);
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xE);			/*Extended transmit ID : 0x1801A1FE */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 11********/
+	CAN_Tx_Data[0] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].ignitionKeyStatus;
+	CAN_Tx_Data[1] = ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].current > DISCHARGE_CURRENT_THRESHOLD ) && (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].current < CHARGE_CURRENT_THRESHOLD)) ?
+			0x00 : ((autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].current <= DISCHARGE_CURRENT_THRESHOLD ) ? 0x01 : 0x02);
+	CAN_Tx_Data[2] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].systemState;
+	CAN_Tx_Data[3] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].chargeTerminationStatus;
+	CAN_Tx_Data[4] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellBalancingTimeout;
+	CAN_Tx_Data[5] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].sleepStatus;
+	CAN_Tx_Data[6] = 0;	/*Reserved for hand break*/
+	CAN_Tx_Data[7] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].chargeDetectStatus;
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0xF);			/*Extended transmit ID : 0x1801A1FF */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 12********/
+	CAN_Tx_Data[0] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[0];
+	CAN_Tx_Data[1] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[1];
+	CAN_Tx_Data[2] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[2];
+	CAN_Tx_Data[3] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[3];
+	CAN_Tx_Data[4] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[4];
+	CAN_Tx_Data[5] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[6];
+	CAN_Tx_Data[6] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].AFE_Temperature;
+	CAN_Tx_Data[7] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].MOSFET_Temperature;
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x10);			/*Extended transmit ID : 0x1801A200 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 13********/
+	CAN_Tx_Data[0] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CMOS_Status;
+	CAN_Tx_Data[1] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].DMOS_Status;
+	CAN_Tx_Data[2] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].safetyFaultStatus;
+	CAN_Tx_Data[3] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].permanentFaultStatus;
+	CAN_Tx_Data[4] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].safetyFaultBits >> 0) & 0xFF;
+	CAN_Tx_Data[5] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].safetyFaultBits >> 8) & 0xFF;
+	CAN_Tx_Data[6] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].permanentFaultBits >> 0) & 0xFF;
+	CAN_Tx_Data[7] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].permanentFaultBits >> 8) & 0xFF;
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x11);			/*Extended transmit ID : 0x1801A201*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/********Frame 15********/
+	CAN_Tx_Data[0] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_Client_ID & 0xFF);
+	CAN_Tx_Data[1] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_Client_ID >> 8);
+	CAN_Tx_Data[2] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_Series;
+	CAN_Tx_Data[3] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_Updates & 0xFF);
+	CAN_Tx_Data[4] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_Updates >> 8);
+	CAN_Tx_Data[5] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_ConfigModifyCount;
+	CAN_Tx_Data[6] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_MinorUpdates;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x13);			/*Extended transmit ID : 0x1801A203 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+
+
+	return returnStatus;
+}
+
+void ESS_Slave_SummaryInfo()
+{
+	/********Frame 1********/
+	CAN_Tx_Data[0] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].dutyLimitFlag << 1) | (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].PCHGFET_AllowFlag << 0);
+	CAN_Tx_Data[1] = 0;
+	CAN_Tx_Data[2] = 0;
+	CAN_Tx_Data[3] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].PCHG_StateHoldAccumulator >> 0) & 0xff;
+	CAN_Tx_Data[4] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].PCHG_StateHoldAccumulator >> 8) & 0xff;
+	CAN_Tx_Data[5] = (precharge_PI_Data.signalSetValue >> 0) & 0xff;
+	CAN_Tx_Data[6] = (precharge_PI_Data.signalSetValue >> 8) & 0xff;
+	CAN_Tx_Data[7] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].PCHG_DutyCycle;
+
+	TxHeader.Identifier = 0x1801094A;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+	HAL_Delay(1);
+}
+
 void ESS_SummaryInfo()
 {
 	/********Frame 1********/
@@ -1557,6 +1887,24 @@ int16_t check_CAN_2_StatusUsingDirtydelay(uint32_t loopCounts, uint32_t waitCoun
 	return CAN_TransferStatus;
 }
 
+void send_HV_MasterDataToSlave(uint8_t slaveNode_ID)
+{
+	CAN_Tx_Data[0] = (1 << 0);
+	CAN_Tx_Data[1] = 0;
+	CAN_Tx_Data[2] = 0;
+	CAN_Tx_Data[3] = 0;
+	CAN_Tx_Data[4] = slaveNode_ID;
+	CAN_Tx_Data[5] = 1;
+	CAN_Tx_Data[6] = 0;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader_2.Identifier = 0x18010B79;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+}
+
 void parallel_BMS_Info()
 {
 	/********Frame 1********/
@@ -1593,6 +1941,204 @@ void parallel_BMS_Info()
 	/*check for dirty delay to complete the CAN data transfer*/
 	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
 	HAL_Delay(1);
+
+	/********Frame 3********/
+	if(autoAddressNodeData.nodeSummary.maxCellVoltage > maxCellVoltage)
+	{
+		CAN_Tx_Data[0] = (autoAddressNodeData.nodeSummary.maxCellVoltage >> 0) & 0xff;
+		CAN_Tx_Data[1] = (autoAddressNodeData.nodeSummary.maxCellVoltage >> 8) & 0xff;
+	}
+	else
+	{
+		CAN_Tx_Data[0] = (maxCellVoltage >> 0) & 0xff;
+		CAN_Tx_Data[1] = (maxCellVoltage >> 8) & 0xff;
+	}
+
+	if(autoAddressNodeData.nodeSummary.minCellVoltage < minCellVoltage)
+	{
+		CAN_Tx_Data[2] = (autoAddressNodeData.nodeSummary.minCellVoltage >> 0) & 0xff;
+		CAN_Tx_Data[3] = (autoAddressNodeData.nodeSummary.minCellVoltage >> 8) & 0xff;
+	}
+	else
+	{
+		CAN_Tx_Data[2] = (minCellVoltage >> 0) & 0xff;
+		CAN_Tx_Data[3] = (minCellVoltage >> 8) & 0xff;
+	}
+
+	if(autoAddressNodeData.nodeSummary.maxCellTemperature > maxCellTemperature)
+	{
+		CAN_Tx_Data[4] = autoAddressNodeData.nodeSummary.maxCellTemperature;
+	}
+	else
+	{
+		CAN_Tx_Data[4] = maxCellTemperature;
+	}
+
+	if(autoAddressNodeData.nodeSummary.minCellTemperature < minCellTemperature)
+	{
+		CAN_Tx_Data[5] = autoAddressNodeData.nodeSummary.minCellTemperature;
+	}
+	else
+	{
+		CAN_Tx_Data[5] = minCellTemperature;
+	}
+
+	if(autoAddressNodeData.nodeSummary.max_AFE_Temperature > temperatureInCelsius.BQ_InternalTemp)
+	{
+		CAN_Tx_Data[6] = autoAddressNodeData.nodeSummary.max_AFE_Temperature;
+	}
+	else
+	{
+		CAN_Tx_Data[6] = temperatureInCelsius.BQ_InternalTemp;
+	}
+
+	if(autoAddressNodeData.nodeSummary.max_MOSFET_Temperature > temperatureInCelsius.controller_TS4_Temp)
+	{
+		CAN_Tx_Data[7] = autoAddressNodeData.nodeSummary.max_MOSFET_Temperature;
+	}
+	else
+	{
+		CAN_Tx_Data[7] = temperatureInCelsius.controller_TS4_Temp;
+	}
+
+	TxHeader.Identifier = 0x18010949;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+	HAL_Delay(1);
+}
+
+void sendSlaveMonitoringdata()
+{
+	/*Frame 5*/
+	CAN_Tx_Data[0]  = *( (char *)( &serialPrintCellVoltages[0]));
+	CAN_Tx_Data[1]  = *( (char *)( &serialPrintCellVoltages[0]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &serialPrintCellVoltages[1]));
+	CAN_Tx_Data[3]  = *( (char *)( &serialPrintCellVoltages[1]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &serialPrintCellVoltages[2]));
+	CAN_Tx_Data[5]  = *( (char *)( &serialPrintCellVoltages[2]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[3]));
+	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[3]) + 1 );
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 4);			/*Extended transmit ID : 0x1801A2F4*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/*Frame 6*/
+	CAN_Tx_Data[0]  = *( (char *)( &serialPrintCellVoltages[4]));
+	CAN_Tx_Data[1]  = *( (char *)( &serialPrintCellVoltages[4]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &serialPrintCellVoltages[5]));
+	CAN_Tx_Data[3]  = *( (char *)( &serialPrintCellVoltages[5]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &serialPrintCellVoltages[6]));
+	CAN_Tx_Data[5]  = *( (char *)( &serialPrintCellVoltages[6]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[7]));
+	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[7]) + 1 );
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 5);			/*Extended transmit ID : 0x1801A2F5*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/*Frame 7*/
+	CAN_Tx_Data[0]  = *( (char *)( &serialPrintCellVoltages[8]));
+	CAN_Tx_Data[1]  = *( (char *)( &serialPrintCellVoltages[8]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &serialPrintCellVoltages[9]));
+	CAN_Tx_Data[3]  = *( (char *)( &serialPrintCellVoltages[9]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &serialPrintCellVoltages[10]));
+	CAN_Tx_Data[5]  = *( (char *)( &serialPrintCellVoltages[10]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[11]));
+	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[11]) + 1 );
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 6);			/*Extended transmit ID : 0x1801A2F6*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/*Frame 8*/
+	CAN_Tx_Data[0]  = *( (char *)( &serialPrintCellVoltages[12]));
+	CAN_Tx_Data[1]  = *( (char *)( &serialPrintCellVoltages[12]) + 1 );
+	CAN_Tx_Data[2]  = *( (char *)( &serialPrintCellVoltages[13]));
+	CAN_Tx_Data[3]  = *( (char *)( &serialPrintCellVoltages[13]) + 1 );
+	CAN_Tx_Data[4]  = *( (char *)( &serialPrintCellVoltages[14]));
+	CAN_Tx_Data[5]  = *( (char *)( &serialPrintCellVoltages[14]) + 1 );
+	CAN_Tx_Data[6]  = *( (char *)( &serialPrintCellVoltages[15]));
+	CAN_Tx_Data[7]  = *( (char *)( &serialPrintCellVoltages[15]) + 1 );
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 7);			/*Extended transmit ID : 0x1801A2F7*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/*Frame 9*/
+	CAN_Tx_Data[0] = temperatureInCelsius.controller_TS1_Temp;
+	CAN_Tx_Data[1] = temperatureInCelsius.controller_TS2_Temp;
+	CAN_Tx_Data[2] = temperatureInCelsius.controller_TS3_Temp;
+	CAN_Tx_Data[3] = temperatureInCelsius.controller_TS4_Temp;
+	CAN_Tx_Data[4] = temperatureInCelsius.BQ_HDQ_Temp;
+	CAN_Tx_Data[5] = temperatureInCelsius.BQ_CFETOFF_Temp;
+	CAN_Tx_Data[6] = ((serialPrintBalanceStatus >> 0) & 0xFF); 	/*C1 to C8*/
+	CAN_Tx_Data[7] = ((serialPrintBalanceStatus >> 8) & 0xFF); 	/*C9 to C16*/
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 8);			/*Extended transmit ID : 0x1801A2F8*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/*Frame 10*/
+	CAN_Tx_Data[0] = (CLIENT_UNQ_NUMBER & 0xFF);
+	CAN_Tx_Data[1] = (CLIENT_UNQ_NUMBER >> 8);
+	CAN_Tx_Data[2] = BMS_SERIES;
+	CAN_Tx_Data[3] = (BMS_SOFTWARE_UPDATE & 0xFF);
+	CAN_Tx_Data[4] = (BMS_SOFTWARE_UPDATE >> 8);
+	CAN_Tx_Data[5] = BMS_CONFIG_MODIFY_COUNT;
+	CAN_Tx_Data[6] = BMS_FIRMWARE_MINOR_UPDATE;
+	CAN_Tx_Data[7] = TOTAL_NUMBER_OF_USED_CELL;
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 9);			/*Extended transmit ID : 0x1801A2F9*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/*Frame 11*/
+	CAN_Tx_Data[0] = (BMS_RestartCounter & 0xFF);
+	CAN_Tx_Data[1] = ((BMS_RestartCounter >> 8) & 0xFF);
+	CAN_Tx_Data[2] = (RTC_TimeAccumulator & 0xFF);
+	CAN_Tx_Data[3] = ((RTC_TimeAccumulator >> 8) & 0xFF);
+	CAN_Tx_Data[4] = ((RTC_TimeAccumulator >> 16) & 0xFF);
+	CAN_Tx_Data[5] = ((RTC_TimeAccumulator >> 24) & 0xFF);
+	CAN_Tx_Data[6] = ((averageCellVoltage >> 0) & 0xFF);
+	CAN_Tx_Data[7] = ((averageCellVoltage >> 8) & 0xFF);
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 0xA);			/*Extended transmit ID : 0x1801A2FA*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	/*Frame 12*/
+	CAN_Tx_Data[0] = (((BMS_CycleCount >= 65535) ? 65535 : BMS_CycleCount) & 0xFF);
+	CAN_Tx_Data[1] = (((BMS_CycleCount >= 65535) ? 65535 : BMS_CycleCount) >> 0x8);
+	CAN_Tx_Data[2] = (BMS_PresentStateStatus.presentStateStatus << 4) | (read_BQ_SleepStateStatus << 3) | (BMS_PresentStateStatus.idleBalancingTimeoutStatus << 2) |
+						(PCHG_DutyLimitData.dutyLimitFlag << 1) | (PCHG_Control_Data.PCHGFET_AllowFlag << 0);
+	CAN_Tx_Data[3] = PCHG_Control_Data.PCHG_DutyCycle / (400 - 1);	/*In %*/
+	CAN_Tx_Data[4] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 0) & 0xff;
+	CAN_Tx_Data[5] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 8) & 0xff;
+	CAN_Tx_Data[6] = 100 - SOH_DropPercentage;
+	CAN_Tx_Data[7] = 0;
+
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 0xA);			/*Extended transmit ID : 0x1801A2FA*/
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
 }
 
 int16_t send_BMS_ParallelDataThrough_CAN(void)
@@ -1611,10 +2157,10 @@ int16_t send_BMS_ParallelDataThrough_CAN(void)
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 	/********Frame 1********/
-	CAN_Tx_Data[0] = (user_BMS_SerialNumber & 0xFF);
-	CAN_Tx_Data[1] = (user_BMS_SerialNumber >> 8) & 0xff;
-	CAN_Tx_Data[2] = (user_BMS_SerialNumber >> 16) & 0xff;
-	CAN_Tx_Data[3] = (user_BMS_SerialNumber >> 24) & 0xff;
+	CAN_Tx_Data[0] = (highVolt_BMS_SerialNumber & 0xFF);
+	CAN_Tx_Data[1] = (highVolt_BMS_SerialNumber >> 8) & 0xff;
+	CAN_Tx_Data[2] = (highVolt_BMS_SerialNumber >> 16) & 0xff;
+	CAN_Tx_Data[3] = (highVolt_BMS_SerialNumber >> 24) & 0xff;
 	CAN_Tx_Data[4] = (controllerAccumulatedCharge & 0xFF);
 	CAN_Tx_Data[5] = ((controllerAccumulatedCharge >> 8) & 0xFF);
 	CAN_Tx_Data[6] = ((controllerAccumulatedCharge >> 16) & 0xFF);
@@ -1670,7 +2216,7 @@ int16_t send_BMS_ParallelDataThrough_CAN(void)
 	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
 
 	/********Frame 4********/
-	CAN_Tx_Data[0] = (chargeTerminationStatus << 4) | (chargerDetectionFlag << 3) | (IgnitionKeyStatus << 2) | (BQ_ReedBack_DSGFET_Status << 1) | (BQ_ReedBack_CHGFET_Status << 0);
+	CAN_Tx_Data[0] = (config_File.SD_CardStatus << 5) | (chargeTerminationStatus << 4) | (chargerDetectionFlag << 3) | (IgnitionKeyStatus << 2) | (BQ_ReedBack_DSGFET_Status << 1) | (BQ_ReedBack_CHGFET_Status << 0);
 	CAN_Tx_Data[1] = 0;
 	CAN_Tx_Data[2] = 0;
 	CAN_Tx_Data[3] = (BQ_Faults.PermanentFail << 3) | (BQ_Faults.SafetyStatus << 2) | (highTemperatureAlarmStatus << 1) | (thermalRunawayStatus << 0);
@@ -1687,6 +2233,13 @@ int16_t send_BMS_ParallelDataThrough_CAN(void)
 
 	/*check for dirty delay to complete the CAN data transfer*/
 	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
+	if(broadcast_ID_Enable == 1)
+	{
+		sendSlaveMonitoringdata();
+
+		broadcast_ID_Enable = 0;
+	}
 
 	return returnStatus;
 }
