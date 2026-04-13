@@ -27,6 +27,7 @@ volatile Struct_Auto_Address_Node_Data	autoAddressNodeData =
 
 /*Extern section start*/
 extern volatile uint32_t highVolt_BMS_SerialNumber;
+extern volatile uint32_t user_BMS_SerialNumber;
 
 extern volatile uint32_t BMS_NodeAddressRingBuffer[];
 extern volatile uint8_t BMS_NodeFlag[];
@@ -270,6 +271,15 @@ void masterNodeanalysis(int32_t loopSpeed)
 {
 	uint32_t tempNodeSerialNumber = highVolt_BMS_SerialNumber;
 
+	if(highVolt_BMS_SerialNumber != 0)
+	{
+		tempNodeSerialNumber = highVolt_BMS_SerialNumber;
+	}
+	else
+	{
+		tempNodeSerialNumber = user_BMS_SerialNumber;
+	}
+
 	for(uint8_t count = 0; count < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count++)
 	{
 		if((tempNodeSerialNumber > autoAddressUnassigned_Rx_Data.nodeSerialNumber[count]) && (autoAddressUnassigned_Rx_Data.nodeConnectionFlag[count] == 1))
@@ -279,7 +289,9 @@ void masterNodeanalysis(int32_t loopSpeed)
 	}
 
 	/*master node flag selection section*/
-	if((tempNodeSerialNumber != 0) && (tempNodeSerialNumber == highVolt_BMS_SerialNumber))
+	if((tempNodeSerialNumber != 0) &&
+			(((highVolt_BMS_SerialNumber != 0) && (tempNodeSerialNumber == highVolt_BMS_SerialNumber)) ||
+			((highVolt_BMS_SerialNumber == 0) && (tempNodeSerialNumber == user_BMS_SerialNumber))))
 	{
 		if(autoAddressNodeData.masterNodeFlag == 0)
 		{
@@ -356,7 +368,8 @@ uint8_t BMS_AddressInitizationControl(int32_t loopSpeed)
 		else	/*If slave BMS, then it responds to master auto address request*/
 		{
 			if((autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterFlag == 1) &&
-					(autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber == highVolt_BMS_SerialNumber))
+					(((highVolt_BMS_SerialNumber != 0) && (autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber == highVolt_BMS_SerialNumber)) ||
+					 ((highVolt_BMS_SerialNumber == 0) && (autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber == user_BMS_SerialNumber))))
 			{
 				sendNodeChangeResponse(autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber, autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterValue, 1);
 

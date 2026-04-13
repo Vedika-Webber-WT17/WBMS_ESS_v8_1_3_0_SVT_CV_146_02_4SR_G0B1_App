@@ -83,7 +83,8 @@ volatile Struct_CAN_Based_ConfigUpdate CAN_Based_ConfigUpdate =
 	.CAN_BasedConfigUpdateFrameTimeoutAccumulator	= -1,
 	.commandProcessingError							= 0,
 	.configurationRequest							= 0,
-	.enterConfigurationUpdateModeStatus				= 0
+	.enterConfigurationUpdateModeStatus				= 0,
+	.AFE_RefreshAccumulator							= -1
 };
 
 /*written by @HAL_FDCAN_RxFifo0Callback, @runtimeParameterUpdateThrough_CAN and read by @runtimeParamterUpdate, @runtimeParameterUpdateThrough_CAN*/
@@ -224,14 +225,12 @@ extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 static uint32_t CAN_TransmitBase_ID;
-#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-static int32_t broadcastUpdateDelayAccumulator = -1;
-#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 extern volatile uint32_t highVolt_BMS_SerialNumber;
 extern volatile uint8_t highVolt_BMS_SerialNumberFlag;
 extern volatile uint8_t broadcast_ID_Enable;
 extern volatile Struct_BMS_Node_Data BMS_NodeData;
+extern volatile uint8_t CAN_Based_ShutdownCommandFlag;
 /*******************Auto Addressing Section End********************/
 /**********extern symbol section end**********/
 
@@ -239,7 +238,7 @@ static int32_t configurationUpdateDelayAccumulator = -1;
 static uint8_t tempBuffer[1];
 
 uint8_t slaveDataSamplingIndex;
-static int32_t slaveDataSamolingTimeout = -1;
+static int32_t slaveDataSamplingTimeout = -1;
 
 /*wait for the transfer complete, using dirty delay*/
 int16_t check_CAN_StatusUsingDirtydelay(uint32_t loopCounts, uint32_t waitCounts)
@@ -269,44 +268,23 @@ int16_t serial_CAN_Communication(int32_t loopSpeed)
 
 	if(configurationUpdateDelayAccumulator >= 10000)
 	{
-#if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-		if(autoAddressNodeData.autoAddressSlaveFlag == 0)
-		{
-			send_BMS_ConfigurationThrough_CAN();
-		}
-#else
 		send_BMS_ConfigurationThrough_CAN();
-#endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 		configurationUpdateDelayAccumulator = 0;
 	}
 	else
 	{
 #if (PARALLEL_BMS_AUTO_ADDRESSING_FEATURE == FEATURE_ENABLE)
-		if(autoAddressNodeData.autoAddressSlaveFlag == 0)
-		{
-			send_BMS_ParallelDataThrough_CAN();
-		}
-		else
-		{
-			broadcastUpdateDelayAccumulator += (broadcastUpdateDelayAccumulator == -1) ? 1 : loopSpeed;
-
-			if(broadcastUpdateDelayAccumulator >= 500)
-			{
-				HAL_Delay(autoAddressNodeData.autoAddress_ID + 2);
-				send_BMS_ParallelDataThrough_CAN();
-
-				broadcastUpdateDelayAccumulator = 0;
-			}
-		}
+		HAL_Delay(autoAddressNodeData.autoAddress_ID + 2);/*To add delay for each slave & avoid bus arbitration*/
+		send_BMS_ParallelDataThrough_CAN();
 
 		if((autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED) && (autoAddressNodeData.masterNodeFlag == 1))
 		{
 			if(BMS_NodeData.BMS_NodeType == ROTATIONAL_NODE_DATA)
 			{
-				slaveDataSamolingTimeout += (slaveDataSamolingTimeout == -1) ? 1 : loopSpeed;
+				slaveDataSamplingTimeout += (slaveDataSamplingTimeout == -1) ? 1 : loopSpeed;
 
-				if(slaveDataSamolingTimeout >= 1000)
+				if(slaveDataSamplingTimeout >= 1000)
 				{
 					if(slaveDataSamplingIndex >= autoAddressUnassigned_Rx_Data.nodeCount)
 					{
@@ -317,7 +295,7 @@ int16_t serial_CAN_Communication(int32_t loopSpeed)
 						slaveDataSamplingIndex++;
 					}
 
-					slaveDataSamolingTimeout = 0;
+					slaveDataSamplingTimeout = 0;
 				}
 			}
 			else if(BMS_NodeData.BMS_NodeType == MASTER_NODE_DATA)
@@ -328,7 +306,7 @@ int16_t serial_CAN_Communication(int32_t loopSpeed)
 			{
 				slaveDataSamplingIndex = BMS_NodeData.slaveNumber - 1;
 
-				slaveDataSamolingTimeout = -1;
+				slaveDataSamplingTimeout = -1;
 			}
 		}
 		else
@@ -336,15 +314,19 @@ int16_t serial_CAN_Communication(int32_t loopSpeed)
 			slaveDataSamplingIndex = autoAddressUnassigned_Rx_Data.nodeCount;
 		}
 
-
 		if(slaveDataSamplingIndex >= autoAddressUnassigned_Rx_Data.nodeCount)
 		{
+			if(autoAddressNodeData.masterNodeFlag == 1)
+			{
+				send_HV_MasterDataToSlave(0, 0, 1);
+			}
+
 			send_BMS_BroadcastMessageThrough_CAN();
 			ESS_SummaryInfo();
 		}
 		else
 		{
-			send_HV_MasterDataToSlave(autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_SerialNumber);
+			send_HV_MasterDataToSlave(autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].BMS_SerialNumber, 1, 1);
 
 			send_Slave_BMS_BroadcastMessageThrough_CAN();
 			ESS_Slave_SummaryInfo();
@@ -726,7 +708,9 @@ void update_BMS_ConfigurationThrough_CAN(void)
         }
 
 		WEC_STD_Library_memset((void *)&tempUserConfig, 0, sizeof(tempUserConfig));
-		WEC_STD_Library_memset((void *)CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateEachFrameStatus, 0, sizeof(CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateEachFrameStatus));
+		//WEC_STD_Library_memset((void *)CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateEachFrameStatus, 0, sizeof(CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateEachFrameStatus));
+		CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateFrameTimeoutAccumulator = -1;
+		CAN_Based_ConfigUpdate.AFE_RefreshAccumulator = -1;
     }
     /*exit configuration update*/
 	 else if((CAN_CommandRequestTransitStatus == 0) && (CAN_Based_ConfigUpdate.configurationRequest == 2) /*&& (CAN_Based_ConfigUpdate.requested_BMS_Address == USER_COMMAND_BMS_ADDRESS)*/)
@@ -744,6 +728,9 @@ void update_BMS_ConfigurationThrough_CAN(void)
     		writeWithDirectCommand(ALARM_STATUS, 0xFFFF);
 
     		WEC_STD_Library_memset((void *)&tempUserConfig, 0, sizeof(tempUserConfig));
+
+    		CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateFrameTimeoutAccumulator = -1;
+    		CAN_Based_ConfigUpdate.AFE_RefreshAccumulator = -1;
     	}
 
 		CAN_Based_ConfigUpdate.commandProcessingError = 0;
@@ -781,6 +768,7 @@ void update_BMS_ConfigurationThrough_CAN(void)
 		{
 			WEC_STD_Library_memset((void *)&CAN_Based_ConfigUpdate, 0, sizeof(CAN_Based_ConfigUpdate));
 			CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateFrameTimeoutAccumulator = -1;
+			CAN_Based_ConfigUpdate.AFE_RefreshAccumulator = -1;
 		}
 
 		WEC_STD_Library_memset((void *)CAN_Tx_Data, 0, sizeof(CAN_Tx_Data));
@@ -802,11 +790,21 @@ void update_BMS_ConfigurationThrough_CAN(void)
 		CAN_Based_ConfigUpdate.frameAnalyzeLockStatus = 0;
 	}
 
+	if(CAN_Based_ConfigUpdate.AFE_RefreshAccumulator >= 120000)
+	{
+		exit_CONFIG_UPDATE_Mode();
+		HAL_Delay(2);
+		enter_CONFIG_UPDATE_Mode();
+
+		CAN_Based_ConfigUpdate.AFE_RefreshAccumulator = 0;
+	}
+
 	/*Timeout handling after partially or corrupted or wrong configuration is received.*/
 	if(CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateFrameTimeoutAccumulator >= (int32_t)CAN_BASED_CONFIG_UPDATE_FRAME_RECEIVE_TIMEOUT)
 	{
 		WEC_STD_Library_memset((void *)&CAN_Based_ConfigUpdate, 0, sizeof(CAN_Based_ConfigUpdate));
 		CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateFrameTimeoutAccumulator = -1;
+		CAN_Based_ConfigUpdate.AFE_RefreshAccumulator = -1;
 
 		WEC_STD_Library_memset((void *)&tempUserConfig, 0, sizeof(tempUserConfig));
 
@@ -903,7 +901,7 @@ static int16_t send_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_TransmitBase_ID = EXTD_TX_ID;
 
 	/********Frame 1********/
-	if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
+	if(highVolt_BMS_SerialNumber != 0)
 	{
 		CAN_Tx_Data[0] = (highVolt_BMS_SerialNumber & 0xFF);
 		CAN_Tx_Data[1] = (highVolt_BMS_SerialNumber >> 8) & 0xff;
@@ -1778,7 +1776,7 @@ static int16_t send_Slave_BMS_BroadcastMessageThrough_CAN(void)
 	CAN_Tx_Data[2] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[2];
 	CAN_Tx_Data[3] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[3];
 	CAN_Tx_Data[4] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[4];
-	CAN_Tx_Data[5] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[6];
+	CAN_Tx_Data[5] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].cellTemperatureSensor[5];
 	CAN_Tx_Data[6] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].AFE_Temperature;
 	CAN_Tx_Data[7] = autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].MOSFET_Temperature;
 
@@ -1887,10 +1885,10 @@ int16_t check_CAN_2_StatusUsingDirtydelay(uint32_t loopCounts, uint32_t waitCoun
 	return CAN_TransferStatus;
 }
 
-void send_HV_MasterDataToSlave(uint8_t slaveNode_ID)
+void send_HV_MasterDataToSlave(uint8_t slaveNode_ID, uint8_t broadcastFlag, uint8_t signalControl)
 {
-	CAN_Tx_Data[0] = (1 << 0);
-	CAN_Tx_Data[1] = 0;
+	CAN_Tx_Data[0] = (CAN_Based_ShutdownCommandFlag << 2) | (broadcastFlag << 0);
+	CAN_Tx_Data[1] = (chargerDetectionFlag << 2) | (IgnitionKeyStatus << 1) | (signalControl << 0);
 	CAN_Tx_Data[2] = 0;
 	CAN_Tx_Data[3] = 0;
 	CAN_Tx_Data[4] = slaveNode_ID;
@@ -1954,7 +1952,7 @@ void parallel_BMS_Info()
 		CAN_Tx_Data[1] = (maxCellVoltage >> 8) & 0xff;
 	}
 
-	if(autoAddressNodeData.nodeSummary.minCellVoltage < minCellVoltage)
+	if((autoAddressNodeData.nodeSummary.minCellVoltage < minCellVoltage) && (autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED))
 	{
 		CAN_Tx_Data[2] = (autoAddressNodeData.nodeSummary.minCellVoltage >> 0) & 0xff;
 		CAN_Tx_Data[3] = (autoAddressNodeData.nodeSummary.minCellVoltage >> 8) & 0xff;
@@ -1974,7 +1972,7 @@ void parallel_BMS_Info()
 		CAN_Tx_Data[4] = maxCellTemperature;
 	}
 
-	if(autoAddressNodeData.nodeSummary.minCellTemperature < minCellTemperature)
+	if((autoAddressNodeData.nodeSummary.minCellTemperature < minCellTemperature) && (autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED))
 	{
 		CAN_Tx_Data[5] = autoAddressNodeData.nodeSummary.minCellTemperature;
 	}
@@ -2076,12 +2074,12 @@ void sendSlaveMonitoringdata()
 	returnStatus = check_CAN_2_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
 
 	/*Frame 9*/
-	CAN_Tx_Data[0] = temperatureInCelsius.controller_TS1_Temp;
-	CAN_Tx_Data[1] = temperatureInCelsius.controller_TS2_Temp;
-	CAN_Tx_Data[2] = temperatureInCelsius.controller_TS3_Temp;
-	CAN_Tx_Data[3] = temperatureInCelsius.controller_TS4_Temp;
-	CAN_Tx_Data[4] = temperatureInCelsius.BQ_HDQ_Temp;
-	CAN_Tx_Data[5] = temperatureInCelsius.BQ_CFETOFF_Temp;
+	CAN_Tx_Data[0] = temperatureInCelsius.BQ_CFETOFF_Temp;
+	CAN_Tx_Data[1] = temperatureInCelsius.BQ_HDQ_Temp;
+	CAN_Tx_Data[2] = temperatureInCelsius.BQ_TS3_Temp;
+	CAN_Tx_Data[3] = temperatureInCelsius.controller_TS1_Temp;
+	CAN_Tx_Data[4] = temperatureInCelsius.controller_TS2_Temp;
+	CAN_Tx_Data[5] = temperatureInCelsius.controller_TS3_Temp;
 	CAN_Tx_Data[6] = ((serialPrintBalanceStatus >> 0) & 0xFF); 	/*C1 to C8*/
 	CAN_Tx_Data[7] = ((serialPrintBalanceStatus >> 8) & 0xFF); 	/*C9 to C16*/
 
@@ -2128,13 +2126,13 @@ void sendSlaveMonitoringdata()
 	CAN_Tx_Data[1] = (((BMS_CycleCount >= 65535) ? 65535 : BMS_CycleCount) >> 0x8);
 	CAN_Tx_Data[2] = (BMS_PresentStateStatus.presentStateStatus << 4) | (read_BQ_SleepStateStatus << 3) | (BMS_PresentStateStatus.idleBalancingTimeoutStatus << 2) |
 						(PCHG_DutyLimitData.dutyLimitFlag << 1) | (PCHG_Control_Data.PCHGFET_AllowFlag << 0);
-	CAN_Tx_Data[3] = PCHG_Control_Data.PCHG_DutyCycle / (400 - 1);	/*In %*/
+	CAN_Tx_Data[3] = (PCHG_Control_Data.PCHG_DutyCycle * 100) / (400 - 1);	/*In %*/
 	CAN_Tx_Data[4] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 0) & 0xff;
 	CAN_Tx_Data[5] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 8) & 0xff;
 	CAN_Tx_Data[6] = 100 - SOH_DropPercentage;
 	CAN_Tx_Data[7] = 0;
 
-	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 0xA);			/*Extended transmit ID : 0x1801A2FA*/
+	TxHeader_2.Identifier = (CAN_TransmitBase_ID + 0xB);			/*Extended transmit ID : 0x1801A2FB*/
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN_2, (FDCAN_TxHeaderTypeDef *)&TxHeader_2, CAN_Tx_Data);
 
 	/*check for dirty delay to complete the CAN data transfer*/
@@ -2157,10 +2155,20 @@ int16_t send_BMS_ParallelDataThrough_CAN(void)
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 
 	/********Frame 1********/
-	CAN_Tx_Data[0] = (highVolt_BMS_SerialNumber & 0xFF);
-	CAN_Tx_Data[1] = (highVolt_BMS_SerialNumber >> 8) & 0xff;
-	CAN_Tx_Data[2] = (highVolt_BMS_SerialNumber >> 16) & 0xff;
-	CAN_Tx_Data[3] = (highVolt_BMS_SerialNumber >> 24) & 0xff;
+	if(highVolt_BMS_SerialNumber != 0)
+	{
+		CAN_Tx_Data[0] = (highVolt_BMS_SerialNumber & 0xFF);
+		CAN_Tx_Data[1] = (highVolt_BMS_SerialNumber >> 8) & 0xff;
+		CAN_Tx_Data[2] = (highVolt_BMS_SerialNumber >> 16) & 0xff;
+		CAN_Tx_Data[3] = (highVolt_BMS_SerialNumber >> 24) & 0xff;
+	}
+	else
+	{
+		CAN_Tx_Data[0] = (user_BMS_SerialNumber & 0xFF);
+		CAN_Tx_Data[1] = (user_BMS_SerialNumber >> 8) & 0xff;
+		CAN_Tx_Data[2] = (user_BMS_SerialNumber >> 16) & 0xff;
+		CAN_Tx_Data[3] = (user_BMS_SerialNumber >> 24) & 0xff;
+	}
 	CAN_Tx_Data[4] = (controllerAccumulatedCharge & 0xFF);
 	CAN_Tx_Data[5] = ((controllerAccumulatedCharge >> 8) & 0xFF);
 	CAN_Tx_Data[6] = ((controllerAccumulatedCharge >> 16) & 0xFF);

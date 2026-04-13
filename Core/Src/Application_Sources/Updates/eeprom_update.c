@@ -696,10 +696,42 @@ int16_t userConfigChangeRequestUpdate(Struct_EEPROM_Runtime_Parameter_Data *EEPR
 	/*Update the CRC of @EEPROM_RuntimeParameter*/
 	EEPROM_RuntimeParameterMetadata.runtimeParameter_CRC8 = CRC8((uint8_t *)EEPROM_RuntimeParameter, sizeof(Struct_EEPROM_Runtime_Parameter_Data));
 
+	/*Extra section starts*/
+	updateRuntimeExtraParameterFrom_EEPROM((Struct_EEPROM_Runtime_Extra_Parameter_Data *)&EEPROM_RuntimeExtraParameter);
+
+	if(EEPROM_RuntimeExtraParameter.dataValidationStatus == 1)
+	{
+		RTC_TimeAccumulator = EEPROM_RuntimeExtraParameter.uptimeBackup;
+		EEPROM_SOC_UpdateStatus = EEPROM_RuntimeExtraParameter.SOC_UpdateStatus;
+		EEPROM_AvailableCapacityBackup = EEPROM_RuntimeExtraParameter.availableCapacityBackup;
+
+		skip_SD_CardAccess = (EEPROM_RuntimeExtraParameter.skip_SD_CardAccessStatus == 1) ? 1 : 0;
+
+		EEPROM_RuntimeExtraParameter.SOC_UpdateStatus = 0;
+		EEPROM_RuntimeExtraParameter.availableCapacityBackup = 0;
+		EEPROM_RuntimeExtraParameter.uptimeBackup = 0;
+		EEPROM_RuntimeExtraParameter.skip_SD_CardAccessStatus = 0;
+		EEPROM_RuntimeExtraParameter.dataValidationStatus = 0;
+	}
+
+	if(EEPROM_RuntimeExtraParameter.highVolt_BMS_SerialNumberFlag == 1)
+	{
+		highVolt_BMS_SerialNumber 		= EEPROM_RuntimeExtraParameter.highVolt_BMS_SerialNumber;
+	}
+	/*Extra section ends*/
+
     erase_EEPROM_Page(EEEPROM_SEC_2);
 
 	updateRuntimeParameterTo_EEPROM(EEPROM_RuntimeParameter);
 	updateRuntimeParameterMetaDataTo_EEPROM(&EEPROM_RuntimeParameterMetadata);
+
+	/*Extra section starts*/
+	updateRuntimeExtraParameterTo_EEPROM((Struct_EEPROM_Runtime_Extra_Parameter_Data *)&EEPROM_RuntimeExtraParameter);
+
+	WEC_STD_Library_memset((uint8_t *)&EEPROM_RuntimeExtraParameter, 0, sizeof(Struct_EEPROM_Runtime_Extra_Parameter_Data));
+
+	updateRuntimeExtraParameterFrom_EEPROM((Struct_EEPROM_Runtime_Extra_Parameter_Data *)&EEPROM_RuntimeExtraParameter);
+	/*Extra section ends*/
     /*update cycle count end*/
 
     erase_EEPROM_Page(EEEPROM_SEC_1);

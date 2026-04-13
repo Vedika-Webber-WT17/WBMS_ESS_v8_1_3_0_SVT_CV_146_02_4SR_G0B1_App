@@ -251,3 +251,12 @@ HW:54, SW:8.2.0.6.S, CV:0.19.43.0.3
 4. New CAN ID are added in parallel path on query & response based. To provide data through single CAN node.
 5. Multi node data visualization through master CAN node is implemented.
 6. New parallel ID are added.
+
+HW:54, SW:8.3.0.6.S, CV:0.19.43.0.4
+-----------------------------------
+1. Firmware reference is taken from 0.19.43.0.3.
+2. Parallel node serial number is implemented (separate from production serial number), it is optional to keep, BMS will take production serial number, if parallel node serial number is not present.
+3. All slave BMS Ignition, charge detect & shutdown are controlled from master, if it is connected through master.
+4. Auto addressing logic is improved.
+5. BMS data analysis are optimised for additional data.
+6. In CAN transmit pause & auto retransmit is implemented.

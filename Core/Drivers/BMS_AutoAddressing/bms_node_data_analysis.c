@@ -9,6 +9,7 @@
 #include "wec_std_library.h"
 
 #include "bms_config.h"
+#include "board_defines.h"
 
 #include "bq769xx.h"
 #include "bms_auto_addressing.h"
@@ -29,6 +30,15 @@ extern volatile Struct_Auto_Address_Node_Data	autoAddressNodeData;
 extern volatile Struct_BMS_CellVolt_And_Current cellVoltageAndCurrent;
 extern volatile int32_t controllerAccumulatedCharge;
 extern volatile int16_t SOC_ChargePercentage;
+
+extern volatile uint8_t IgnitionKeyStatus;
+extern volatile uint8_t chargerDetectionFlag;
+extern volatile uint8_t CAN_IgnitionKeySignal;
+extern volatile uint8_t ignitionControlSignalSource;
+extern volatile uint8_t CAN_ChargeDetectSignal;
+extern volatile uint8_t chargeControlSignalSource;
+extern volatile uint8_t CAN_Based_ShutdownCommandFlag;
+extern volatile uint32_t user_BMS_SerialNumber;
 /*Extern section end*/
 
 /*Function section start*/
@@ -175,7 +185,7 @@ static void checkAndUpdateData(Struct_Auto_Address_CAN_Data_Buffer CAN_Data)
 																						((int32_t)CAN_Data.data[3] << 8) | (int32_t)CAN_Data.data[2]);
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].averageCellVoltage	= (((int16_t)CAN_Data.data[7] << 8) | (int16_t)CAN_Data.data[6]);
 	}
-	else if(CAN_Data.CAN_ID == 0x1801A2FB)
+	else if((CAN_Data.CAN_ID & 0xFFF00FFF) == 0x180002FB)
 	{
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].cycleCount			= (((uint16_t)CAN_Data.data[1] << 8) | (uint16_t)CAN_Data.data[0]);
 		autoAddressUnassigned_Rx_Data.nodeData[nodeIndex].PCHGFET_AllowFlag 	= (CAN_Data.data[2] >> 0) & 0x1;
@@ -201,9 +211,51 @@ static void checkAndUpdateData(Struct_Auto_Address_CAN_Data_Buffer CAN_Data)
 	}
 	else if(CAN_Data.CAN_ID == 0x18010B79)
 	{
-		if((CAN_Data.data[4] == highVolt_BMS_SerialNumber) || (CAN_Data.data[4] == 0/*For all node*/))
+		if(highVolt_BMS_SerialNumber != 0)
 		{
-			broadcast_ID_Enable		= (CAN_Data.data[0] >> 0) & 0x1;
+			if((CAN_Data.data[4] == highVolt_BMS_SerialNumber) || (CAN_Data.data[4] == 0/*For all node*/))
+			{
+				broadcast_ID_Enable		= (CAN_Data.data[0] >> 0) & 0x1;
+			}
+		}
+		else
+		{
+			if((CAN_Data.data[4] == user_BMS_SerialNumber) || (CAN_Data.data[4] == 0/*For all node*/))
+			{
+				broadcast_ID_Enable		= (CAN_Data.data[0] >> 0) & 0x1;
+			}
+		}
+
+		/*Ignition Control*/
+		if((CAN_Data.data[1] & 0x1) == 1)
+		{
+			ignitionControlSignalSource 		= SIGNAL_FROM_CAN_COMMAND;
+
+			CAN_IgnitionKeySignal 				= (CAN_Data.data[1] >> 1) & 0x01;
+
+#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
+			IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
+#else
+			IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
+#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
+		}
+
+		/*Charge detect control*/
+		if((CAN_Data.data[1] & 0x1) == 1)
+		{
+			chargeControlSignalSource 		= SIGNAL_FROM_CAN_COMMAND;
+			CAN_ChargeDetectSignal 			= (CAN_Data.data[1] >> 2) & 0x01;
+
+#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
+			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#else
+			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
+#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
+		}
+
+		if(((CAN_Data.data[0] >> 2) & 0x1))
+		{
+			CAN_Based_ShutdownCommandFlag = 1;
 		}
 	}
 	/*********Data filtering section end********/
@@ -370,7 +422,7 @@ static void updateNodeDataSummary(void)
 		WEC_STD_Library_memset((void *)&autoAddressNodeData.nodeSummary.faults, 0, sizeof(autoAddressNodeData.nodeSummary.faults));
 
 		autoAddressNodeData.nodeSummary.average_BAT_Voltge 		= cellVoltageAndCurrent.stackVoltage;
-		autoAddressNodeData.nodeSummary.sum_BAT_Current 	= cellVoltageAndCurrent.CC2_Current;
+		autoAddressNodeData.nodeSummary.sum_BAT_Current 		= cellVoltageAndCurrent.CC2_Current;
 		autoAddressNodeData.nodeSummary.averageCapacity 		= controllerAccumulatedCharge;
 		autoAddressNodeData.nodeSummary.average_SOC 			= SOC_ChargePercentage;
 	}
@@ -381,30 +433,22 @@ void analyseGeneric_CAN_Data(int32_t loopSpeed)
 	autoAddressGeneric_CAN_Data.dataAnalysisTimeout 	= -1;
 	autoAddressUnassigned_Rx_Data.dataLockFlag 			= 1;
 
-//	if(autoAddressNodeData.autoAddressingState == ADDRESSING_COMPLETED)
-//	{
-		if(autoAddressGeneric_CAN_Data.totalDataReceived != 0)
+	if(autoAddressGeneric_CAN_Data.totalDataReceived != 0)
+	{
+		for(uint16_t count = 0; count <= TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH; count++)
 		{
-			for(uint16_t count = 0; count <= TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH; count++)
+			checkAndUpdateData((Struct_Auto_Address_CAN_Data_Buffer)autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.transmitDataIndex]);
+
+			autoAddressGeneric_CAN_Data.totalDataReceived -= (autoAddressGeneric_CAN_Data.totalDataReceived > 0) ? 1 : 0;
+			(autoAddressGeneric_CAN_Data.transmitDataIndex < (TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH - 1)) ?
+					autoAddressGeneric_CAN_Data.transmitDataIndex++ : (autoAddressGeneric_CAN_Data.transmitDataIndex = 0);
+
+			if((autoAddressGeneric_CAN_Data.totalDataReceived == 0) || (autoAddressGeneric_CAN_Data.dataAnalysisTimeout >= AUTO_ADDRESS_GENERIC_DATA_ANALYSIS_TIMEOUT))
 			{
-				checkAndUpdateData((Struct_Auto_Address_CAN_Data_Buffer)autoAddressGeneric_CAN_Data.CAN_DataBuffer[autoAddressGeneric_CAN_Data.transmitDataIndex]);
-
-				autoAddressGeneric_CAN_Data.totalDataReceived -= (autoAddressGeneric_CAN_Data.totalDataReceived > 0) ? 1 : 0;
-				(autoAddressGeneric_CAN_Data.transmitDataIndex < (TOTAL_GENERIC_CAN_DATA_BUFFER_LENGTH - 1)) ?
-						autoAddressGeneric_CAN_Data.transmitDataIndex++ : (autoAddressGeneric_CAN_Data.transmitDataIndex = 0);
-
-				if((autoAddressGeneric_CAN_Data.totalDataReceived == 0) || (autoAddressGeneric_CAN_Data.dataAnalysisTimeout >= AUTO_ADDRESS_GENERIC_DATA_ANALYSIS_TIMEOUT))
-				{
-					break;
-				}
+				break;
 			}
 		}
-//	}
-//	else if(autoAddressGeneric_CAN_Data.totalDataReceived != 0)
-//	{
-//		autoAddressGeneric_CAN_Data.totalDataReceived 	= 0;
-//		autoAddressGeneric_CAN_Data.transmitDataIndex 	= 0;
-//	}
+	}
 
 	autoAddressUnassigned_Rx_Data.dataLockFlag 			= 0;
 	autoAddressGeneric_CAN_Data.dataAnalysisTimeout 	= -1;
