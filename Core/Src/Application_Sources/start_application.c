@@ -334,9 +334,6 @@ extern TIM_HandleTypeDef htim4;
 extern volatile uint32_t BMS_CycleCount;
 extern volatile uint8_t cycleCount_EEPROM_UpdateStatus;
 
-extern volatile uint8_t ignition_1_Status;
-extern volatile uint8_t ignition_2_Status;
-
 extern volatile uint8_t MCU_SOP_CurrentLimitFaultStatus;
 extern volatile uint8_t chargerConnectionStatus;
 
@@ -940,12 +937,10 @@ static void outputControlUpdateTask()
 	prechargeAnalysis(cellVoltageAndCurrent.CC2_Current, PCHG_Control_Data.PCHG_LoopSpeedAccumulator);
 
 #if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
+	IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #else
-			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
+	IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
-
-    IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
 
     chargeRelatedFaultStatus = ((BQ_Faults.POV_Fault == 1) || (BQ_Faults.COV_Fault == 1) || (BQ_Faults.OTC_Fault == 1) ||
     		(BQ_Faults.OTF_Fault == 1) || (BQ_Faults.UTF_Fault == 1) || (BQ_Faults.UTC_Fault == 1) || (BQ_Faults.OCC_Fault == 1) || (thermalRunawayStatus == 1) ||
@@ -1388,19 +1383,11 @@ void terminalPrintFunction()
 void checkAndUpdate_MOSFET_InitialStatus(void)
 {
 	/*Initialization of input signals*/
-#if (OLED_DISPLAY_FEATURE_STATUS == FEATURE_ENABLE)
-    ignition_2_Status = ( IGNITION_2_Get() == 1UL ) ? 0 : 1;
-#else
-	ignition_2_Status = 1;
-#endif	/*OLED_DISPLAY_FEATURE_STATUS*/
-
 #if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-    ignition_1_Status = (IGNITION_1_Get() == 1UL) ? 0 : 1;
+	IgnitionKeyStatus = (IGNITION_1_Get() == 1UL) ? 0 : 1;
 #else
-	ignition_1_Status = (IGNITION_1_Get() == 1UL) ? 1 : 0;
+	IgnitionKeyStatus = (IGNITION_1_Get() == 1UL) ? 1 : 0;
 #endif	/*IGITION_ASSERT_ENABLE_FEATURE*/
-
-	IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
 
 	DSG_OFF();						/*Default turn OFF the MOSFET*/
 

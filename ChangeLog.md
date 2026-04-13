@@ -253,3 +253,11 @@
 
 1\. Node sorting bug is fixed.
 
+## HW:54, SW:8.3.0.6.S, CV:0.19.43.0.4
+
+1\. Configuration improvement is implemented.
+
+2\. Slave NTC printing issue is fixed.
+
+3\. Current limit send in CAN bug is fixed.
+

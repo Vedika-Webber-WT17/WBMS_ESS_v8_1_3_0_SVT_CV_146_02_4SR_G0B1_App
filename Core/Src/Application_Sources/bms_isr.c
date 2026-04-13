@@ -122,20 +122,8 @@ extern volatile uint8_t chargerConnectionStatus;
 
 extern volatile int8_t configUpdateFrameIndex;
 
-/*written by @HAL_GPIO_EXTI_Rising_Callback, @HAL_GPIO_EXTI_Falling_Callback  and read by @HAL_TIM_PeriodElapsedCallback, @HAL_GPIO_EXTI_Rising_Callback, @HAL_GPIO_EXTI_Falling_Callback, @checkAndUpdate_MOSFET_InitialStatus*/
-volatile uint8_t ignition_1_Status = 0;   /*Ignition switch connected to on-board*/
-/*written by @ HAL_TIM_PeriodElapsedCallback and read by @HAL_TIM_PeriodElapsedCallback, @checkAndUpdate_MOSFET_InitialStatus*/
-volatile uint8_t ignition_2_Status = 0;   /*Ignition switch connected to OLED display*/
-
 volatile uint8_t M95P32_EEPROM_EraseStatus;
 volatile uint8_t userConfig_EraseStatus;
-
-volatile uint8_t CAN_Based_ShutdownCommandFlag;
-volatile uint8_t CAN_Based_RestartCommandFlag;
-
-extern volatile Struct_RTC_Data_From_SerialPort RTC_DataFromSerialPort;
-
-extern volatile uint8_t CAN_CommandRequestTransitStatus;
 
 volatile uint8_t CAN_Based_ShutdownCommandFlag;
 volatile uint8_t CAN_Based_RestartCommandFlag;
@@ -156,6 +144,7 @@ volatile uint8_t BMS_NodeAddressIndex;
 volatile Struct_BMS_Node_Data BMS_NodeData;
 
 extern volatile Struct_Auto_Address_Generic_CAN_Data autoAddressGeneric_CAN_Data;
+extern volatile uint32_t highVolt_BMS_SerialNumber;
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 /*******************Auto Addressing Section End********************/
 
@@ -205,7 +194,8 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 		autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber =
 				(((uint32_t)RxData_2[3] << 24) | ((uint32_t)RxData_2[2] << 16) | ((uint32_t)RxData_2[1] << 8) | (uint32_t)RxData_2[0]);
 
-		if(user_BMS_SerialNumber == autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber)
+		if(((highVolt_BMS_SerialNumber != 0) && (highVolt_BMS_SerialNumber == autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber)) ||
+				((highVolt_BMS_SerialNumber == 0) && (user_BMS_SerialNumber == autoAddressUnassigned_Rx_Data.autoAddressRequestMasterSerialNumber)))
 		{
 			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterValue	= RxData_2[4];
 			autoAddressUnassigned_Rx_Data.autoAddressRequestFromMasterFlag 	= RxData_2[5];
@@ -361,11 +351,10 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 			CAN_IgnitionKeySignal 				= RxData[1] & 0x01;
 
 #if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
+			IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #else
-			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
+			IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
-			IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
 		}
 		/*Serial Number Change*/
 		else if(RxData[0] == 2)
@@ -402,7 +391,6 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 #else
 			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
 #endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
-
 		}
 	}
 	else if(RxHeader.Identifier == 0x18010345)/*Request from PC application*/
@@ -1076,87 +1064,19 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 #endif
 	    if(CAN_Based_ShutdownCommandFlag == 1)
 	    {
-            BQ_RST_SHTDWN_Set();  /*After 1sec of this step controller loses it's power as BQ goes to SHUTDWN mode*/
+	    	/*In case of master BMS, After keeping all BMS to shutdown mode. Master BMS will enter to shutdown. If it is slave BMS, it can enter to shutdown immediately*/
+	    	if((autoAddressNodeData.autoAddressingState == ADDRESSING_INIT) || (autoAddressNodeData.autoAddressSlaveFlag == 1))
+	    	{
+	            BQ_RST_SHTDWN_Set();  /*After 1sec of this step controller loses it's power as BQ goes to SHUTDWN mode*/
+	    	}
 	    }
 	    /****************RST_SHUTDOWN update section end***************/
 
 	    /****************Ignition update section start***************/
-#if (OLED_DISPLAY_FEATURE_STATUS == FEATURE_ENABLE)
-	    if(((!IGNITION_2_Get()) == 1) && (ignition_2_StatusLock == 0))
-	    {
-	        ignition_2_StatusLock = 1;
-	        ignition_2_Status ^= 1;
 
-#if SIGNAL_CONTROL_THROUGH_SERIAL == FEATURE_DISABLE)
-	        /*check and update final Ignition status*/
-	        ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? (IgnitionKeyStatus = 1) : (IgnitionKeyStatus = 0);
-#endif /*SIGNAL_CONTROL_THROUGH_SERIAL*/
-
-	        if((commandProcessingStatus.BMS_ConfigModeStateStatus == 0) && (CAN_Based_ConfigUpdate.enterConfigurationUpdateModeStatus == 0))
-	        {
-	        	if( (dischargeRelatedFaultStatus != 1) & (IgnitionKeyStatus == 1) & (BQ_FaultAlertTriggerStatus == 0))
-				{
-					new_DSGFET_Status = ENABLE_FET;
-				}
-				else
-				{
-					new_DSGFET_Status = DISABLE_FET;
-				}
-				/*check ignition key is turn ON, then switch ON the discharge MOSFET*/
-	        	if((bodyDiodeProtectionStatus.discharge_FET_BodyDiodeProtectionStatus == 1) || (new_DSGFET_Status == ENABLE_FET) || (chargeAllowStatus == 1) )
-				{
-					new_DSGFET_Status = ENABLE_FET;
-				}
-				else
-				{
-					new_DSGFET_Status = DISABLE_FET;
-				}
-
-				if(new_DSGFET_Status != current_DSGFET_Status)
-				{
-					(new_DSGFET_Status == DISABLE_FET) ? (DSG_OFF() ) : DSG_ON();
-				}
-
-				current_DSGFET_Status = new_DSGFET_Status;
-	        }
-	    }
-	    else if(((!IGNITION_2_Get()) == 0) && (ignition_2_StatusLock == 1))
-	    {
-	        ignition_2_StatusLock = 0;
-	    }
-#else
-	    ignition_2_Status = 1;
-#endif
 	    /****************Ignition update section end****************/
 
 	    /****************Charge connection update section start****************/
-#if 0
-	    if(((PCHG_Control_Data.CHGFET_AllowFlag == 1) || (chargerConnectionStatus == 1)) && (chargerDetectionFlag == 0))
-	    {
-	    	chargerDetectionFlag = 1;
-	    	ignition_1_Status = 0;
-
-			IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
-
-			switchingStateTransitionStatus = 1;
-			switchingStateTransitionAccumulator = -1;
-	    }
-	    else if(((PCHG_Control_Data.CHGFET_AllowFlag == 0) && (chargerConnectionStatus == 0)) && (chargerDetectionFlag == 1))
-	    {
-	    	chargerDetectionFlag = 0;
-
-#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
-#else
-			ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
-#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
-
-			IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
-
-			switchingStateTransitionStatus = 1;
-			switchingStateTransitionAccumulator = -1;
-	    }
-#endif
 	    if(switchingStateTransitionStatus == 1)
 	    {
 	    	switchingStateTransitionAccumulator += (switchingStateTransitionAccumulator == -1) ? 1 : 100;
@@ -1247,6 +1167,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 			CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateFrameTimeoutAccumulator +=
 					(CAN_Based_ConfigUpdate.CAN_BasedConfigUpdateFrameTimeoutAccumulator == -1) ? 1: 100;
 
+			CAN_Based_ConfigUpdate.AFE_RefreshAccumulator += (CAN_Based_ConfigUpdate.AFE_RefreshAccumulator == -1) ? 1 : 100;
+
 			SF_LED_Toggle();
 		}
 
@@ -1269,14 +1191,12 @@ void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
 		ignitionControlSignalSource = SIGNAL_FROM_GPIO_PIN;
 
 #if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-		ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
+		IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #else
-		ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
+		IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
 
-		IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
-
-	    if(/*(commandProcessingStatus.BMS_ConfigModeStateStatus == 0) &&*/ (CAN_Based_ConfigUpdate.enterConfigurationUpdateModeStatus == 0))
+	    if(CAN_Based_ConfigUpdate.enterConfigurationUpdateModeStatus == 0)
 	    {
 	    	if((dischargeRelatedFaultStatus != 1) && (IgnitionKeyStatus == 1) && (BQ_FaultAlertTriggerStatus == 0))
 			{
@@ -1346,14 +1266,12 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
 		ignitionControlSignalSource = SIGNAL_FROM_GPIO_PIN;
 
 #if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-		ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
+		IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #else
-		ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
+		IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
 
-		IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
-
-	    if(/*(commandProcessingStatus.BMS_ConfigModeStateStatus == 0) &&*/ (CAN_Based_ConfigUpdate.enterConfigurationUpdateModeStatus == 0))
+	    if(CAN_Based_ConfigUpdate.enterConfigurationUpdateModeStatus == 0)
 	    {
 	    	if( (dischargeRelatedFaultStatus != 1) && (IgnitionKeyStatus == 1) && (BQ_FaultAlertTriggerStatus == 0))
 			{

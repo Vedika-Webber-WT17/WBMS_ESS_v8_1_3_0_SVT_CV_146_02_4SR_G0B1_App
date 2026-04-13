@@ -1471,9 +1471,6 @@ extern volatile uint8_t cycleCountUpdateRequest;
 extern volatile uint32_t cycleCountUpdateValue;
 extern volatile uint8_t ignitionControlSignalSource;
 
-extern volatile uint8_t ignition_1_Status;
-extern volatile uint8_t ignition_2_Status;
-
 extern volatile uint8_t chargerDetectionFlag;
 extern volatile uint8_t CAN_IgnitionKeySignal;
 /*Extern section end*/
@@ -1621,11 +1618,10 @@ uint8_t APP_UART_CommandProcess(int32_t loopSpeed)
 				CAN_IgnitionKeySignal 				= Struct_APP_UART_Generic_Rx_Frame.data[4];
 
 #if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-				ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
+				IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #else
-				ignition_1_Status = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
+				IgnitionKeyStatus = (ignitionControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? IGNITION_1_Get() : CAN_IgnitionKeySignal;
 #endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
-				IgnitionKeyStatus = ((ignition_1_Status == 1) && (ignition_2_Status == 1)) ? 1 : 0;
 			}
 			else if(Struct_APP_UART_Generic_Rx_Frame.data[1] == APP_SUB_CMD_CHARGE_DETECT_CONTROL)
 			{

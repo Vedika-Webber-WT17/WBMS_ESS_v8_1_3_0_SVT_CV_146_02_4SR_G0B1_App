@@ -133,11 +133,11 @@ typedef struct
 
 	Struct_NodeData nodeData[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
 
-	uint8_t autoAddressRequestMasterSerialNumber;
+	uint32_t autoAddressRequestMasterSerialNumber;
 	uint8_t autoAddressRequestFromMasterFlag;
 	uint8_t autoAddressRequestFromMasterValue;
 
-	uint8_t autoAddressResponseSlaveSerialNumber;
+	uint32_t autoAddressResponseSlaveSerialNumber;
 	uint8_t autoAddressResponseFromSlaveAck;
 	uint8_t autoAddressResponseFromSlaveValue;
 
@@ -242,5 +242,5 @@ void sort_BMS_NodesInAscendingOrder(void);
 void NON_CAN_ChargerLogicAnalysis(int32_t loopSpeed);
 void analyseGeneric_CAN_Data(int32_t loopSpeed);
 
-void send_HV_MasterDataToSlave(uint8_t slaveNode_ID);
+void send_HV_MasterDataToSlave(uint8_t slaveNode_ID, uint8_t broadcastFlag, uint8_t signalControl);
 #endif /* DRIVERS_BMS_AUTOADDRESSING_BMS_AUTO_ADDRESSING_H_ */
