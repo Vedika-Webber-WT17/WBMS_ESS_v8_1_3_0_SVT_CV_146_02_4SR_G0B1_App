@@ -49,7 +49,7 @@ void select_ADC_Channel(uint32_t channel, uint32_t rank)
 }
 
 extern TIM_HandleTypeDef htim1;
-extern TIM_HandleTypeDef htim2;
+extern TIM_HandleTypeDef htim3;
 extern TIM_HandleTypeDef htim4;
 
 void Timer_Initialize(void)
@@ -57,8 +57,8 @@ void Timer_Initialize(void)
 	HAL_TIM_Base_Start_IT(&htim1);	/*2 mSec timer*/
 	HAL_TIM_Base_Start_IT(&htim4);	/*100 mSec timer*/
 
-	HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_3);
-	__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, (uint32_t)0);	/*PWM OFF during initialization*/
+	HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_1);
+	__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, (uint32_t)0);	/*PWM OFF during initialization*/
 
 	RTC_DataFromSerialPort.Hour_Format = HOURFORMAT_24;		/*Default 24 hour format*/
 }
@@ -71,6 +71,9 @@ FDCAN_HandleTypeDef * HAL_CAN = &hfdcan2;
 
 static FDCAN_FilterTypeDef canFilterConfig;
 volatile FDCAN_TxHeaderTypeDef TxHeader;
+
+static FDCAN_FilterTypeDef STD_canFilterConfig;
+volatile FDCAN_TxHeaderTypeDef STD_TxHeader;
 
 void CAN_Initialization(void)
 {
@@ -98,6 +101,29 @@ void CAN_Initialization(void)
 	TxHeader.MessageMarker 			= 0;
 	TxHeader.TxEventFifoControl 	= FDCAN_NO_TX_EVENTS;
 	TxHeader.TxFrameType 			= FDCAN_DATA_FRAME;
+
+	/******Standard CAN ID Section Start******/
+	STD_canFilterConfig.FilterConfig 	= FDCAN_FILTER_TO_RXFIFO0;
+	STD_canFilterConfig.FilterID1 		= STD_FILTER_ID;			/*Standard filter ID*/
+	STD_canFilterConfig.FilterID2 		= 0x7FF;
+	STD_canFilterConfig.FilterIndex 	= 1;
+	STD_canFilterConfig.FilterType 		= FDCAN_FILTER_RANGE;
+	STD_canFilterConfig.IdType 			= FDCAN_STANDARD_ID;
+
+	HAL_FDCAN_ActivateNotification(HAL_CAN, FDCAN_IT_RX_FIFO0_NEW_MESSAGE, 0);
+
+	HAL_FDCAN_ConfigFilter(HAL_CAN, &STD_canFilterConfig);
+
+	STD_TxHeader.DataLength 			= FDCAN_DLC_BYTES_8;
+	STD_TxHeader.BitRateSwitch 			= FDCAN_BRS_OFF;
+	STD_TxHeader.ErrorStateIndicator 	= FDCAN_ESI_ACTIVE;
+	STD_TxHeader.FDFormat 				= FDCAN_CLASSIC_CAN;
+	STD_TxHeader.IdType 				= FDCAN_STANDARD_ID;
+	STD_TxHeader.Identifier 			= STD_TX_ID;			/*Standard transmit ID*/
+	STD_TxHeader.MessageMarker 			= 0;
+	STD_TxHeader.TxEventFifoControl 	= FDCAN_NO_TX_EVENTS;
+	STD_TxHeader.TxFrameType 			= FDCAN_DATA_FRAME;
+	/******Standard CAN ID Section End******/
 }
 /*Main CAN Initialization section end*/
 

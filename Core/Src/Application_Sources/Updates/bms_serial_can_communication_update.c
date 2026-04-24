@@ -35,6 +35,7 @@ void parallel_BMS_Info();
 void ESS_SummaryInfo();
 void ESS_Slave_SummaryInfo();
 static int16_t send_Slave_BMS_BroadcastMessageThrough_CAN(void);
+void send_Pylontech_BroadcastMessageThrough_CAN(void);
 
 static uint32_t CAN_StatusCheckCounter;
 static uint32_t CAN_TransferStatus;
@@ -43,6 +44,7 @@ static FDCAN_ProtocolStatusTypeDef ProtocolStatus;
 static FDCAN_ErrorCountersTypeDef ErrorCounters;
 
 static uint8_t CAN_Tx_Data[CLIENT_DATA_LENGTH];
+static uint8_t PylonTech_CAN_Tx_Data[CLIENT_DATA_LENGTH];
 
 static int16_t returnStatus = 0;
 
@@ -98,6 +100,7 @@ volatile uint16_t AFE_SCD_LookUpTable[16] = {10, 20, 40, 60, 80, 100, 125, 150, 
 /**********extern symbol section start**********/
 extern FDCAN_HandleTypeDef * HAL_CAN;
 extern volatile FDCAN_TxHeaderTypeDef TxHeader;
+extern volatile FDCAN_TxHeaderTypeDef STD_TxHeader;
 
 extern FDCAN_HandleTypeDef * HAL_CAN_2;
 extern volatile FDCAN_TxHeaderTypeDef TxHeader_2;
@@ -322,6 +325,7 @@ int16_t serial_CAN_Communication(int32_t loopSpeed)
 			}
 
 			send_BMS_BroadcastMessageThrough_CAN();
+			send_Pylontech_BroadcastMessageThrough_CAN();
 			ESS_SummaryInfo();
 		}
 		else
@@ -2305,4 +2309,22 @@ void sendNodeChangeResponse(uint32_t BMS_Node_ID, uint8_t requested_ID, uint8_t 
 }
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 /*******************Auto Addressing Section End********************/
+
+/*******************Customer Specific CAN Broadcast Start****************/
+void send_Pylontech_BroadcastMessageThrough_CAN(void)
+{
+	PylonTech_CAN_Tx_Data[0] = (BQ_Faults.OCD_Fault << 7)| ((BQ_Faults.UTD_Fault || BQ_Faults.UTC_Fault) << 4) | ((BQ_Faults.OTD_Fault || BQ_Faults.OTC_Fault) << 3)
+			| ((BQ_Faults.CUV_Fault || BQ_Faults.PUV_Fault) << 2) | ((BQ_Faults.COV_Fault || BQ_Faults.POV_Fault) << 1);
+	PylonTech_CAN_Tx_Data[1] = (BQ_Faults.OCC_Fault << 0);
+	PylonTech_CAN_Tx_Data[2] = 0x00;
+	PylonTech_CAN_Tx_Data[3] = 0x00;
+	PylonTech_CAN_Tx_Data[4] = 0x00;
+	PylonTech_CAN_Tx_Data[5] = 0;
+	PylonTech_CAN_Tx_Data[6] = 0x00;
+	PylonTech_CAN_Tx_Data[7] = 0;
+
+	STD_TxHeader.Identifier = 0x359;
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&STD_TxHeader, PylonTech_CAN_Tx_Data);
+}
+/*******************Customer Specific CAN Broadcast End****************/
 #endif /*CAN_PROTOCOL_FEATURE_STATUS*/

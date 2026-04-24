@@ -22,6 +22,7 @@
 #include "sd_card_update.h"
 #include "m95p32_eeprom_update.h"
 #include "temperature_sensor_update.h"
+#include "rs485_protocols.h"
 
 extern UART_HandleTypeDef huart2;
 extern UART_HandleTypeDef huart5;
@@ -947,9 +948,9 @@ extern volatile uint8_t chargerDetectionFlag;
 int16_t sendRuntimeDataToSerialMonitor(int32_t loopSpeed)
 {
 	/*RS485 HW functionality test section start*/
-	RS485_RE_DE_HIGH();
-	USART_TRANSMIT(&huart5, (uint8_t *)"Ping from ESS\r\n", (uint16_t)WEC_STD_Library_strlen("Ping from ESS\r\n"), HAL_MAX_DELAY);
-	RS485_RE_DE_LOW();
+//	RS485_RE_DE_HIGH();
+//	USART_TRANSMIT(&huart5, (uint8_t *)"Ping from ESS\r\n", (uint16_t)WEC_STD_Library_strlen("Ping from ESS\r\n"), HAL_MAX_DELAY);
+//	RS485_RE_DE_LOW();
 	/*RS485 HW functionality test section end*/
 
 	if(configSerialTransferStatus == 1)
@@ -1423,7 +1424,6 @@ int16_t sendRuntimeDataToSerialMonitor(int32_t loopSpeed)
 	return 0;
 }
 
-
 static int32_t BLE_PowerRestartAccumulator = BLE_RESTART_TIMEOUT;
 volatile uint8_t BLE_PowerOFF_Status;
 void BLE_Restart_Sequence(int32_t loopSpeed)
@@ -1637,4 +1637,112 @@ uint8_t APP_UART_CommandProcess(int32_t loopSpeed)
 			break;
 	}
 	return 0;
+}
+
+volatile int32_t RS485_Timeout_Accumulator = -1;
+
+extern volatile uint8_t RS485_Current_State;
+extern volatile uint16_t RS485_RX_Counter;
+extern volatile uint8_t RS485_Current_Protocol;
+extern volatile uint8_t RS485_RX_Buffer[];
+
+extern volatile uint8_t Pace_RS485_FrameStartingIndex;
+extern volatile uint8_t PylonTech_RS485_FrameStartingIndex;
+extern volatile uint8_t Voltronic_RS485_FrameStartingIndex;
+
+void Detect_RS485_Protocol(int32_t loopSpeed)
+{
+	if(RS485_Current_State == STATE_HUNTING)
+	{
+		for(uint8_t counter = 0; (counter < RS485_RX_Counter); counter++)
+		{
+			/************Hunt PylonTech Section Start*******************/
+			if(RS485_RX_Buffer[counter] == PYLONTECH_USER_CMD_START_BYTE)
+			{
+				PylonTech_RS485_FrameStartingIndex = counter;
+			}
+
+			if((PylonTech_RS485_FrameStartingIndex != -1)
+					&& (RS485_RX_Buffer[counter] == PYLONTECH_USER_CMD_END_BYTE)
+						&& ((counter + 1) - PylonTech_RS485_FrameStartingIndex >= 18))
+			{
+				RS485_Current_Protocol = PYLONTECH;
+				RS485_Timeout_Accumulator = -1;
+				RS485_Current_State = STATE_FRAME_FOUND;
+				RS485_Protocol_Handler();
+				return;
+			}
+			/************Hunt PylonTech Section End*******************/
+
+			/************Hunt Pace Section Start*******************/
+			if((RS485_RX_Buffer[counter] == BMS_PACE_RS485_COMMAND_TYPE_READ) && (counter > 0)
+					&& (RS485_RX_Buffer[counter - 1] == BMS_PACE_RS485_SLAVE_ID))
+			{
+				Pace_RS485_FrameStartingIndex = counter - 1;
+			}
+
+			if((Pace_RS485_FrameStartingIndex != -1) && (((counter) - Pace_RS485_FrameStartingIndex) + 1 >= 8)
+					&& RS485_RX_Buffer[Pace_RS485_FrameStartingIndex + 1] == BMS_PACE_RS485_COMMAND_TYPE_READ)
+			{
+				RS485_Current_Protocol = PACE;
+				RS485_Timeout_Accumulator = -1;
+				RS485_Current_State = STATE_FRAME_FOUND;
+				RS485_Protocol_Handler();
+				return;
+			}
+			/************Hunt Pace Section End*******************/
+
+			/************Hunt Voltronic Section Start*******************/
+			if((RS485_RX_Buffer[counter] == BMS_VOLTRONIC_RS485_COMMAND_TYPE_READ) && (counter > 0)
+						&& (RS485_RX_Buffer[counter - 1] == BMS_VOLTRONIC_RS485_SLAVE_ID))
+			{
+				Voltronic_RS485_FrameStartingIndex = counter - 1;
+			}
+
+			if((Voltronic_RS485_FrameStartingIndex != -1) && (((counter) - Voltronic_RS485_FrameStartingIndex) + 1 >= 8))
+			{
+				RS485_Current_Protocol = VOLTRONIC;
+				RS485_Timeout_Accumulator = -1;
+				RS485_Current_State = STATE_FRAME_FOUND;
+				RS485_Protocol_Handler();
+				return;
+			}
+			/************Hunt Voltronic Section End*******************/
+		}
+	}
+
+	RS485_Timeout_Accumulator += (RS485_Timeout_Accumulator == -1) ? 1 :loopSpeed;
+
+	if(RS485_Timeout_Accumulator > RS485_TIMEOUT_DELAY)
+	{
+		RS485_Current_Protocol = NONE;
+		RS485_Timeout_Accumulator = -1;
+		RS485_Current_State = STATE_IDLE;
+	}
+}
+
+void RS485_Protocol_Handler(void)
+{
+	switch(RS485_Current_Protocol)
+	{
+		case PYLONTECH:
+		{
+			Filter_Pylontech_Rx_Command();
+			break;
+		}
+		case VOLTRONIC:
+		{
+			Filter_Voltronic_Rx_Command();
+			break;
+		}
+		case PACE:
+		{
+			Filter_Pace_Rx_Command();
+			break;
+		}
+		default:
+		{
+			/***No Protocol Found***/
+		}
+	}
 }

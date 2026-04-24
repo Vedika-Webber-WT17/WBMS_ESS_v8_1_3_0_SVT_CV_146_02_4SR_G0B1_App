@@ -18,9 +18,8 @@
 #define ENABLE_FET              0
 #define DISABLE_FET             1
 
-//#define BQ_RST_IN_Get()			HAL_GPIO_ReadPin(BQ_RST_IN_GPIO_Port, BQ_RST_IN_Pin)
 #define IGNITION_1_Get()		HAL_GPIO_ReadPin(IGNITION_1_GPIO_Port, IGNITION_1_Pin)
-#define CHG_DETECT_Get()		HAL_GPIO_ReadPin(CHG_DETECT_GPIO_Port, CHG_DETECT_Pin)
+//#define CHG_DETECT_Get()		HAL_GPIO_ReadPin(CHG_DETECT_GPIO_Port, CHG_DETECT_Pin)
 #define DP_1_Get()				HAL_GPIO_ReadPin(DP_1_GPIO_Port, DP_1_Pin)
 #define DP_2_Get()				HAL_GPIO_ReadPin(DP_2_GPIO_Port, DP_2_Pin)
 #define DP_3_Get()				HAL_GPIO_ReadPin(DP_3_GPIO_Port, DP_3_Pin)

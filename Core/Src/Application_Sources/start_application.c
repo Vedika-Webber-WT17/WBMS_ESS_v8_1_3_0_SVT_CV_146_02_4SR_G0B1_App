@@ -40,6 +40,8 @@
 #include "m95p32_eeprom_update.h"
 #include "m95p32_eeprom_data_retrieve_update.h"
 #include "precharge_feature_update.h"
+#include "rs485_protocols.h"
+#include "ws2812x_led_update.h"
 
 /*written by @checkAndUpdate_MOSFET_InitialStatus, @readFrom_EEPROM_AndUpdate_BMS_Config and read by @readFrom_EEPROM_AndUpdate_BMS_Config, @send_BMS_DataToClientThrough_CAN, @terminalPrintFunction*/
 volatile uint16_t BMS_RestartCounter = 0;
@@ -51,7 +53,7 @@ volatile uint8_t IgnitionKeyStatus = 0;
 volatile uint8_t chargerDetectionFlag = 1;
 
 volatile uint8_t CAN_ChargeDetectSignal;
-volatile uint8_t chargeControlSignalSource = SIGNAL_FROM_CAN_COMMAND;
+volatile uint8_t chargeControlSignalSource = SIGNAL_FROM_GPIO_PIN;
 
 volatile uint8_t CAN_IgnitionKeySignal;
 volatile uint8_t ignitionControlSignalSource = SIGNAL_FROM_GPIO_PIN;
@@ -1102,6 +1104,8 @@ static void serialCommunicationUpdateTask()
 
 	UART_GenericFrameProcess(BMS_LoopSpeed);
 
+	Detect_RS485_Protocol(BMS_LoopSpeed);
+
 #if (M95P32_EEPROM_FEATURE_STATUS == FEATURE_ENABLE)
 		analyzeAndUpdateDataTo_M95P32_EEPROM(BMS_LoopSpeed);
 #endif /*M95P32_EEPROM_FEATURE_STATUS*/
@@ -1279,6 +1283,8 @@ void task_Handler(void)	/*This Function is implemented to compatible the code wi
 			writeWithDirectCommand(ALARM_STATUS, 0xFFFF);			/*Clear Alarm status*/
 			clearAlarmStatus = 0;
 		}
+
+		WS2812x_LED_Indication(SOC_ChargePercentage, BMS_PresentStateStatus.presentStateStatus, BMS_LoopSpeed);
 
 		HEART_BEAT_OFF();
 

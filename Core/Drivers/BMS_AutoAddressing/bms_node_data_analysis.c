@@ -39,6 +39,7 @@ extern volatile uint8_t CAN_ChargeDetectSignal;
 extern volatile uint8_t chargeControlSignalSource;
 extern volatile uint8_t CAN_Based_ShutdownCommandFlag;
 extern volatile uint32_t user_BMS_SerialNumber;
+extern volatile uint8_t chargerConnectionStatus;
 /*Extern section end*/
 
 /*Function section start*/
@@ -246,11 +247,7 @@ static void checkAndUpdateData(Struct_Auto_Address_CAN_Data_Buffer CAN_Data)
 			chargeControlSignalSource 		= SIGNAL_FROM_CAN_COMMAND;
 			CAN_ChargeDetectSignal 			= (CAN_Data.data[1] >> 2) & 0x01;
 
-#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#else
-			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
+			chargerDetectionFlag = ((chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? 1 : CAN_ChargeDetectSignal) || chargerConnectionStatus;
 		}
 
 		if(((CAN_Data.data[0] >> 2) & 0x1))

@@ -273,3 +273,9 @@
 
 5\. High voltage BMS command is ignored.
 
+## HW:54, SW:8.4.0.6.S, CV:0.19.12.0.22
+
+1\. Current limiting circuit PWM timer control is changed from TIM2\_CH3 to TIM3\_CH1 (to add charge detect CH2\_CH4).
+
+2\. Standard CAN filter is added for generic frame filter.
+

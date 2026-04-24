@@ -16,6 +16,10 @@
 #define EXTD_FILTER_ID					0x18000000U
 #define EXTD_TX_ID						0x1801A1F0U
 
+#define STD_FILTER_ID					0x180
+#define STD_TX_ID						0x180
+#define CONFIG_STD_TX_ID				0x205
+
 /**************CAN Charger frame includes start*****************/
 #define CHGR_INIT_RESPONSE_EXTD_TX_ID	0x1806C1B1U
 #define CHGR_REPEATED_DATA_EXTD_TX_ID	0x1806C3B3U

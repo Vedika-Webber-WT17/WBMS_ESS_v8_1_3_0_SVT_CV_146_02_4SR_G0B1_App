@@ -35,7 +35,7 @@ volatile Struct_PCHG_DutyLimitDuringNoCurrent PCHG_DutyLimitData;
 static int32_t CC2_Current = 0;
 
 /******Extern section start******/
-extern TIM_HandleTypeDef htim2;
+extern TIM_HandleTypeDef htim3;
 //extern volatile uint8_t NON_CAN_ChargerAllowFlag;
 extern volatile Struct_BMS_CellVolt_And_Current cellVoltageAndCurrent;
 extern volatile uint8_t chargerConnectionStatus;
@@ -117,11 +117,11 @@ void PCHG_HW_Control(int32_t loopSpeed)
 
 	if((PCHG_DutyLimitData.dutyLimitFlag == 1) && (PCHG_Control_Data.PCHG_DutyCycle >= (PRECHARGE_PWM_FULL_DUTY_CYCLE * 0.30f)))
 	{
-		__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, (PRECHARGE_PWM_FULL_DUTY_CYCLE * 0.30f));
+		__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, (PRECHARGE_PWM_FULL_DUTY_CYCLE * 0.30f));
 	}
 	else
 	{
-		__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_3, PCHG_Control_Data.PCHG_DutyCycle);
+		__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, PCHG_Control_Data.PCHG_DutyCycle);
 	}
 
 }

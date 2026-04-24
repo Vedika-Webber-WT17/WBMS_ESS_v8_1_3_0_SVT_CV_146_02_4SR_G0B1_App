@@ -81,9 +81,6 @@ void Error_Handler(void);
 #define DFETOFF_GPIO_Port GPIOB
 #define M_TS4_Pin GPIO_PIN_10
 #define M_TS4_GPIO_Port GPIOB
-#define CHG_DETECT_Pin GPIO_PIN_11
-#define CHG_DETECT_GPIO_Port GPIOB
-#define CHG_DETECT_EXTI_IRQn EXTI4_15_IRQn
 #define IGNITION_1_Pin GPIO_PIN_12
 #define IGNITION_1_GPIO_Port GPIOB
 #define IGNITION_1_EXTI_IRQn EXTI4_15_IRQn

@@ -22,6 +22,8 @@
 #include "m95p32_eeprom_data_retrieve_update.h"
 #include "sd_card_data_retrieve_update.h"
 #include "precharge_feature_update.h"
+#include "rs485_protocols.h"
+#include "ws2812x_led_update.h"
 
 #define UART_RX_BUFFER_SIZE			40
 
@@ -386,11 +388,7 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 			chargeControlSignalSource 		= SIGNAL_FROM_CAN_COMMAND;
 			CAN_ChargeDetectSignal 			= RxData[3] & 0x01;
 
-#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#else
-			chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
+			chargerDetectionFlag = ((chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? 1 : CAN_ChargeDetectSignal) || chargerConnectionStatus;
 		}
 	}
 	else if(RxHeader.Identifier == 0x18010345)/*Request from PC application*/
@@ -655,6 +653,9 @@ volatile uint16_t RS485_RX_Counter = 0;			/*written by @HAL_UART_RxCpltCallback,
 volatile int8_t RS485_FrameStartingIndex = -1;
 /******************RS485 section end*******************/
 
+volatile uint8_t RS485_Current_State = STATE_IDLE;
+volatile uint8_t RS485_Current_Protocol = NONE;
+
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
 	huart->Instance->ICR |= USART_ICR_TCBGTCF | USART_ICR_TXFECF | USART_ICR_IDLECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF;
@@ -741,6 +742,8 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 			RS485_RX_Counter++;
 		}
 
+		RS485_Current_State = STATE_HUNTING;
+
 		/*Error Clear section start*/
 		huart->Instance->ICR |= USART_ICR_TCBGTCF | USART_ICR_TXFECF | USART_ICR_IDLECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_ORECF;
 		/*Error Clear section end*/
@@ -801,7 +804,7 @@ extern volatile int16_t loopTimeCompensationAccumulator;
 
 extern volatile uint8_t reset_BMS_Status;
 
-extern TIM_HandleTypeDef htim3;
+extern TIM_HandleTypeDef htim6;
 
 extern volatile int32_t buzzerTurn_OFF_TimePeriod;
 extern volatile int32_t buzzerTurn_ON_TimePeriod;
@@ -883,9 +886,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 #endif /*PARALLEL_BMS_AUTO_ADDRESSING_FEATURE*/
 	}
 
-	if(htim->Instance == TIM3)	/*80 mSec time interval single pulse timer*/
+	if(htim->Instance == TIM6)	/*80 mSec time interval single pulse timer*/
 	{
-		HAL_TIM_Base_Stop_IT(&htim3);
+		HAL_TIM_Base_Stop_IT(&htim6);
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_ENABLE)
 	    if((commandProcessingStatus.BMS_ConfigModeStateStatus == 0) && (CAN_Based_ConfigUpdate.enterConfigurationUpdateModeStatus == 0))
 	    {
@@ -1096,6 +1099,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 //	    DP_Pins[1] = DP_2_Get();
 //	    DP_Pins[2] = DP_3_Get();
 
+		chargerDetectionFlag = ((chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? 1 : CAN_ChargeDetectSignal) || chargerConnectionStatus;
+
 		/*****IWDG timer reload section start here*****/
 	    if(CAN_Based_RestartCommandFlag == 1)
 		{
@@ -1184,8 +1189,16 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 }
 /*********************************** Timer related ISR callback end here ********************************/
 
-/****************************** GPIO PORT related ISR callback start here *******************************/
+/**********PWM Signal Check Section Start******************/
+extern volatile uint8_t PWM_DataTransmitCompleteStatus;
+void HAL_TIM_PWM_PulseFinishedCallback(TIM_HandleTypeDef *htim)
+{
+	HAL_TIM_PWM_Stop_DMA(htim, LED_TIM_CHANNEL);
+	PWM_DataTransmitCompleteStatus = 1;
+}
+/**********PWM Signal Check Section End******************/
 
+/****************************** GPIO PORT related ISR callback start here *******************************/
 void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
 {
 	/*check for Ignition pin interrupt*/
@@ -1227,16 +1240,6 @@ void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
 			current_DSGFET_Status = new_DSGFET_Status;
 	    }
 	}
-	else if(GPIO_Pin == CHG_DETECT_Pin)
-	{
-		chargeControlSignalSource 		= SIGNAL_FROM_GPIO_PIN;
-
-#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#else
-		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
-	}
 }
 
 extern volatile uint8_t allowPendSV_TriggerStatus;
@@ -1253,7 +1256,7 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
 		if(allowPendSV_TriggerStatus == 1)
 		{
 #if (ADC_SCAN_ALERT_FEATUERE == FEATURE_ENABLE)
-			HAL_TIM_Base_Start_IT(&htim3);
+			HAL_TIM_Base_Start_IT(&htim6);
 #else
 			//BQ_FaultAlertTriggerStatus = 1;
 			clearAlarmStatus = 1;
@@ -1301,16 +1304,6 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
 
 			current_DSGFET_Status = new_DSGFET_Status;
 	    }
-	}
-	else if(GPIO_Pin == CHG_DETECT_Pin)
-	{
-		chargeControlSignalSource 		= SIGNAL_FROM_GPIO_PIN;
-
-#if (IGITION_ASSERT_ENABLE_FEATURE == FEATURE_ENABLE)
-		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? !CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#else
-		chargerDetectionFlag = (chargeControlSignalSource == SIGNAL_FROM_GPIO_PIN) ? CHG_DETECT_Get() : CAN_ChargeDetectSignal;
-#endif	/*SIGNAL_CONTROL_THROUGH_SERIAL*/
 	}
 }
 /****************************** GPIO PORT related ISR callback end here *******************************/
