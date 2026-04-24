@@ -397,26 +397,29 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs)
 	{
 		if(RxData[0] == 18)/*Node selection for CAN data transmit*/
 		{
-			BMS_NodeData.slaveNumber = (((uint32_t)RxData[7] << 24) | ((uint32_t)RxData[6] << 16) | ((uint32_t)RxData[5] << 8) | (uint32_t)RxData[4]);
+			if((RxData[1] == 0) || (RxData[1] == 1))
+			{
+				BMS_NodeData.slaveNumber = (((uint32_t)RxData[7] << 24) | ((uint32_t)RxData[6] << 16) | ((uint32_t)RxData[5] << 8) | (uint32_t)RxData[4]);
 
-			if(BMS_NodeData.slaveNumber > AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT)
-			{
-				BMS_NodeData.slaveNumber = 1;
-			}
-
-			if((RxData[1] == 1) && (BMS_NodeData.slaveNumber == 1))
-			{
-				BMS_NodeData.BMS_NodeType = MASTER_NODE_DATA;
-			}
-			else if(RxData[1] == 0)
-			{
-				if(BMS_NodeData.slaveNumber == 0)
+				if(BMS_NodeData.slaveNumber > AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT)
 				{
-					BMS_NodeData.BMS_NodeType = ROTATIONAL_NODE_DATA;
+					BMS_NodeData.slaveNumber = 1;
 				}
-				else
+
+				if((RxData[1] == 1) && (BMS_NodeData.slaveNumber == 1))
 				{
-					BMS_NodeData.BMS_NodeType = SPECIFIC_SLAVE_DATA;
+					BMS_NodeData.BMS_NodeType = MASTER_NODE_DATA;
+				}
+				else if(RxData[1] == 0)
+				{
+					if(BMS_NodeData.slaveNumber == 0)
+					{
+						BMS_NodeData.BMS_NodeType = ROTATIONAL_NODE_DATA;
+					}
+					else
+					{
+						BMS_NodeData.BMS_NodeType = SPECIFIC_SLAVE_DATA;
+					}
 				}
 			}
 		}

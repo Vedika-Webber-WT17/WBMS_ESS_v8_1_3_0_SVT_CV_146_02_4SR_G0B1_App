@@ -36,6 +36,17 @@ extern volatile uint8_t BMS_NodeFlag[];
 /*Function definition section start*/
 static void analyseUnique_ID(void)
 {
+	uint32_t tempNodeSerialNumber = 0;
+
+	if(highVolt_BMS_SerialNumber != 0)
+	{
+		tempNodeSerialNumber = highVolt_BMS_SerialNumber;
+	}
+	else
+	{
+		tempNodeSerialNumber = user_BMS_SerialNumber;
+	}
+
 	uint8_t ID_MatchFlag = 0;
 	//uint8_t weakNodeDetectionFlag = 0;
 	for(uint8_t count = 0; count < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT + 2; count++)
@@ -45,6 +56,13 @@ static void analyseUnique_ID(void)
 		{
 			autoAddressUnassigned_Rx_Data.tempNodeSerialNumber = BMS_NodeAddressRingBuffer[count];
 			autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag = 1;
+
+			/*Check for identical node*/
+			if(tempNodeSerialNumber == autoAddressUnassigned_Rx_Data.tempNodeSerialNumber)
+			{
+				autoAddressNodeData.IdenticalNodeFlag = 1;
+				autoAddressNodeData.identicalNodeTimeoutAccumulator = -1;
+			}
 
 			/*Check for existing node & discard*/
 			for(uint8_t count2 = 0; count2 < AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT; count2++)
@@ -89,6 +107,17 @@ uint8_t BMS_InitialNodeDetect(int32_t loopSpeed)
 //	}
 
 	analyseUnique_ID();
+
+	if(autoAddressNodeData.IdenticalNodeFlag == 1)
+	{
+		autoAddressNodeData.identicalNodeTimeoutAccumulator += (autoAddressNodeData.identicalNodeTimeoutAccumulator == -1) ? 1 : loopSpeed;
+
+		if(autoAddressNodeData.identicalNodeTimeoutAccumulator >= AUTO_ADDRESS_STATE_CHANGE_DURATION)
+		{
+			autoAddressNodeData.IdenticalNodeFlag = 0;
+			autoAddressNodeData.identicalNodeTimeoutAccumulator = -1;
+		}
+	}
 
 //	/*Check for existing node & discard*/
 //	if(autoAddressUnassigned_Rx_Data.remoteNodeRequestFlag == 1)
@@ -269,7 +298,7 @@ void sort_BMS_NodesInAscendingOrder(void)
 
 void masterNodeanalysis(int32_t loopSpeed)
 {
-	uint32_t tempNodeSerialNumber = highVolt_BMS_SerialNumber;
+	uint32_t tempNodeSerialNumber = 0;
 
 	if(highVolt_BMS_SerialNumber != 0)
 	{

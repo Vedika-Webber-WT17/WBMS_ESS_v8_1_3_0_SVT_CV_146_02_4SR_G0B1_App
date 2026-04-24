@@ -195,6 +195,7 @@ typedef struct
 
 	//uint8_t ID_UpdateRequest[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
 	uint8_t ID_UpdateResponse[AUTO_ADDRESS_MAXIMUM_BMS_CONN_COUNT];
+	int32_t identicalNodeTimeoutAccumulator;
 
 	uint8_t nodeDetectionFlag;
 

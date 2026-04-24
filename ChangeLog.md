@@ -261,3 +261,15 @@
 
 3\. Current limit send in CAN bug is fixed.
 
+## HW:54, SW:8.3.1.6.S, CV:0.19.12.0.21
+
+1\. Identical node detection bug is fixed.
+
+2\. SCD threshold lower set point limit is changed from 50 A to 40 A.
+
+3\. HW version is transmitted in slave data.
+
+4\. Duty cycle "%" transmission bug is fixed.
+
+5\. High voltage BMS command is ignored.
+

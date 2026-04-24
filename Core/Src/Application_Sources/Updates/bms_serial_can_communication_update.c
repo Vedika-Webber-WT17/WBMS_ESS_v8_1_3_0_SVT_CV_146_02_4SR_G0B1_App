@@ -563,7 +563,7 @@ void update_BMS_ConfigurationThrough_CAN(void)
 #if(BMS_CURRENT_CAPACITY == CURRENT_CONTACTOR)
 			if(((tempUserConfig.SCD_Threshold > 150) || (tempUserConfig.SCD_Threshold < 5)) && (tempUserConfig.CRC_8_Data_1 == CRC8(CRC_8_Buffer, 7)))
 #elif (BMS_CURRENT_CAPACITY == CURRENT_100A)
-			if(((tempUserConfig.SCD_Threshold > 32) || (tempUserConfig.SCD_Threshold < 5)) && (tempUserConfig.CRC_8_Data_1 == CRC8(CRC_8_Buffer, 7)))
+			if(((tempUserConfig.SCD_Threshold > 32) || (tempUserConfig.SCD_Threshold < 4)) && (tempUserConfig.CRC_8_Data_1 == CRC8(CRC_8_Buffer, 7)))
 #elif (BMS_CURRENT_CAPACITY == CURRENT_75A)
 			if(((tempUserConfig.SCD_Threshold > 24) || (tempUserConfig.SCD_Threshold < 4)) && (tempUserConfig.CRC_8_Data_1 == CRC8(CRC_8_Buffer, 7)))
 #elif (BMS_CURRENT_CAPACITY == CURRENT_60A)
@@ -1801,6 +1801,22 @@ static int16_t send_Slave_BMS_BroadcastMessageThrough_CAN(void)
 	/*check for dirty delay to complete the CAN data transfer*/
 	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
 
+	/********Frame 14********/
+	CAN_Tx_Data[0] = (BMS_HW_VERSION & 0xFF);
+	CAN_Tx_Data[1] = (BMS_HW_VERSION >> 8);
+	CAN_Tx_Data[2] = (BMS_SW_VERSION_MAJOR & 0xFF);
+	CAN_Tx_Data[3] = (BMS_SW_VERSION_MAJOR >> 8);
+	CAN_Tx_Data[4] = BMS_SW_VERSION_MINOR;
+	CAN_Tx_Data[5] = BMS_SW_VERSION_PATCH;
+	CAN_Tx_Data[6] = BMS_SW_VERSION_FEATURE;
+	CAN_Tx_Data[7] = USER_COMMAND_BMS_ADDRESS;
+
+	TxHeader.Identifier = (CAN_TransmitBase_ID + 0x12);			/*Extended transmit ID : 0x1801A202 */
+	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);
+
+	/*check for dirty delay to complete the CAN data transfer*/
+	returnStatus = check_CAN_StatusUsingDirtydelay(CAN_DIRTY_DELAY_WAIT_COUNT, CAN_DIRTY_DELAY_COUNTS);
+
 	/********Frame 15********/
 	CAN_Tx_Data[0] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_Client_ID & 0xFF);
 	CAN_Tx_Data[1] = (autoAddressUnassigned_Rx_Data.nodeData[slaveDataSamplingIndex].CV_Client_ID >> 8);
@@ -1852,7 +1868,7 @@ void ESS_SummaryInfo()
 	CAN_Tx_Data[4] = ((PCHG_Control_Data.PCHG_StateHoldAccumulator / 1000) >> 8) & 0xff;
 	CAN_Tx_Data[5] = (precharge_PI_Data.signalSetValue >> 0) & 0xff;
 	CAN_Tx_Data[6] = (precharge_PI_Data.signalSetValue >> 8) & 0xff;
-	CAN_Tx_Data[7] = PCHG_Control_Data.PCHG_DutyCycle / (400 - 1);	/*In %*/
+	CAN_Tx_Data[7] = (PCHG_Control_Data.PCHG_DutyCycle * 100) / (400 - 1);	/*In %*/
 
 	TxHeader.Identifier = 0x1801094A;
 	HAL_FDCAN_AddMessageToTxFifoQ(HAL_CAN, (FDCAN_TxHeaderTypeDef *)&TxHeader, CAN_Tx_Data);

@@ -14,15 +14,15 @@
 
 #define BMS_SW_VERSION_MAJOR					8				/*1 Byte*/
 #define BMS_SW_VERSION_MINOR					3				/*1 Byte*/
-#define BMS_SW_VERSION_PATCH					0				/*2 Byte*/	/*Bug Fix Count*/
+#define BMS_SW_VERSION_PATCH					1				/*2 Byte*/	/*Bug Fix Count*/
 #define BMS_SW_VERSION_FEATURE					6				/*1 Byte*/
 #define BMS_SW_VERSION_STATUS					'S'				/*1 Byte*/	/*s: Stable, D: Developing Stage*/
 
 #define CLIENT_UNQ_NUMBER						0 								/*2 Byte, Each client has a unique number assigned by Webber*/
 #define BMS_SERIES								19 								/*1 Byte*/
-#define BMS_SOFTWARE_UPDATE						43								/*2 Byte*/
+#define BMS_SOFTWARE_UPDATE						12//43								/*2 Byte*/
 #define BMS_CONFIG_MODIFY_COUNT					0 								/*1 Byte*/
-#define BMS_FIRMWARE_MINOR_UPDATE				4								/*1 Byte*/
+#define BMS_FIRMWARE_MINOR_UPDATE				21//4								/*1 Byte*/
 
 /******************Battery Pack Config******************/
 #define BMS_MAX_CELL_CAPACITY					16

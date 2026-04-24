@@ -260,3 +260,7 @@ HW:54, SW:8.3.0.6.S, CV:0.19.43.0.4
 4. Auto addressing logic is improved.
 5. BMS data analysis are optimised for additional data.
 6. In CAN transmit pause & auto retransmit is implemented.
+
+HW:54, SW:8.3.1.6.S, CV:0.19.12.0.21
+------------------------------------
+1. Firmware reference is taken from CV:0.19.43.0.4
