@@ -18,16 +18,16 @@
 #define BMS_SW_VERSION_FEATURE					6				/*1 Byte*/
 #define BMS_SW_VERSION_STATUS					'S'				/*1 Byte*/	/*s: Stable, D: Developing Stage*/
 
-#define CLIENT_UNQ_NUMBER						0 								/*2 Byte, Each client has a unique number assigned by Webber*/
-#define BMS_SERIES								19 								/*1 Byte*/
-#define BMS_SOFTWARE_UPDATE						12//43								/*2 Byte*/
+#define CLIENT_UNQ_NUMBER						146 								/*2 Byte, Each client has a unique number assigned by Webber*/
+#define BMS_SERIES								2								/*1 Byte*/
+#define BMS_SOFTWARE_UPDATE						43								/*2 Byte*/
 #define BMS_CONFIG_MODIFY_COUNT					0 								/*1 Byte*/
-#define BMS_FIRMWARE_MINOR_UPDATE				22//4								/*1 Byte*/
+#define BMS_FIRMWARE_MINOR_UPDATE				0								/*1 Byte*/
 
 /******************Battery Pack Config******************/
 #define BMS_MAX_CELL_CAPACITY					16
-#define TOTAL_NUMBER_OF_USED_CELL 				16
-#define PRESENT_ACTIVE_CELLS					0xFFFF							/*It indicates used cells, out of max cell capacity of the BMS*/
+#define TOTAL_NUMBER_OF_USED_CELL 				15
+#define PRESENT_ACTIVE_CELLS					0xBFFF							/*It indicates used cells, out of max cell capacity of the BMS*/
 
 #define BMS_MAX_MILLIAMPERE_HOUR 				200000							/*In milliampere-hour*/
 
@@ -62,19 +62,19 @@
 #define CUV_FAULT_RECOVERY_DELAY_2				90000   						/*In mSec*/		//1.5 min
 
 /******************Pcak Over Voltage Macros******************/
-#define	POV_FAULT_THRESHOLD						56640							/*In mVolt*/		/*LFP = 56640, NMC = 67600*/
+#define	POV_FAULT_THRESHOLD						53100							/*In mVolt*/		/*LFP = 56640, NMC = 67600*/
 #define	POV_FAULT_TRIGGER_DELAY					1000							/*In mSec*/
-#define POV_FAULT_RECOVERY_THRSHLD_1			56000							/*In mVolt*/		/*LFP = 56000, NMC = 66400*/
+#define POV_FAULT_RECOVERY_THRSHLD_1			52500							/*In mVolt*/		/*LFP = 56000, NMC = 66400*/
 #define POV_FAULT_RECOVERY_DELAY_1				90000   						/*In mSec*/			//1.5 min
-#define POV_FAULT_RECOVERY_THRSHLD_2			56000							/*In mVolt*/		/*LFP = 56000, NMC = 66400*/
+#define POV_FAULT_RECOVERY_THRSHLD_2			52500							/*In mVolt*/		/*LFP = 56000, NMC = 66400*/
 #define POV_FAULT_RECOVERY_DELAY_2				90000   						/*In mSec*/			//1.5 min
 
 /******************Pcak under Voltage Macros******************/
-#define	PUV_FAULT_THRESHOLD						42400							/*In mVolt*/		/*LFP: 42400, NMC:44800*/
+#define	PUV_FAULT_THRESHOLD						39750							/*In mVolt*/		/*LFP: 42400, NMC:44800*/
 #define	PUV_FAULT_TRIGGER_DELAY					3000							/*In mSec*/
-#define PUV_FAULT_RECOVERY_THRSHLD_1			43200							/*In mVolt*/		/*LFP: 43200, NMC:47200*/
+#define PUV_FAULT_RECOVERY_THRSHLD_1			40500							/*In mVolt*/		/*LFP: 43200, NMC:47200*/
 #define PUV_FAULT_RECOVERY_DELAY_1				90000   						/*In mSec*/			//1.5 min
-#define PUV_FAULT_RECOVERY_THRSHLD_2			43200							/*In mVolt*/		/*LFP: 43200, NMC:47200*/
+#define PUV_FAULT_RECOVERY_THRSHLD_2			40500							/*In mVolt*/		/*LFP: 43200, NMC:47200*/
 #define PUV_FAULT_RECOVERY_DELAY_2				90000   						/*In mSec*/			//1.5 min
 
 #define	PUV_DOD_CONTROL_FAULT_THRESHOLD				(PUV_FAULT_THRESHOLD + (650 * TOTAL_NUMBER_OF_USED_CELL))				/*In mVolt*/
@@ -141,10 +141,10 @@
 
 /***********************CAN based Charger Macros**************************/
 #define	CAN_CHGR_DEFAULT_SET_CURRENT			200		/*In 0.1 Amp*/
-#define	CAN_CHGR_DEFAULT_SET_VOLTAGE			575		/*In 0.1 Volt*/			/*For LFP: 575 & for NMC: 680*/
+#define	CAN_CHGR_DEFAULT_SET_VOLTAGE			539		/*In 0.1 Volt*/			/*For LFP: 575 & for NMC: 680*/
 
-#define CV_SET_VOLTAGE_AT_MAX_CELL          	55360           /*In mVolt*/	/*For LFP: 55360 & for NMC: 67600*/
-#define CV_SET_VOLTAGE_AT_MIN_CELL          	54400           /*In mVolt*/	/*For LFP: 54400 & for NMC: 67520*/
+#define CV_SET_VOLTAGE_AT_MAX_CELL          	51900           /*In mVolt*/	/*For LFP: 55360 & for NMC: 67600*/
+#define CV_SET_VOLTAGE_AT_MIN_CELL          	51000           /*In mVolt*/	/*For LFP: 54400 & for NMC: 67520*/
 
 #define CHARGE_ALLOW_ON_DURATION				25000						/*in mSec*/
 #define CHARGE_ALLOW_OFF_DURATION				20000						/*in mSec*/

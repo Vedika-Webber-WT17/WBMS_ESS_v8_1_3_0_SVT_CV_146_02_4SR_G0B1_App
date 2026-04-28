@@ -271,3 +271,7 @@ HW:54, SW:8.4.0.6.S, CV:0.19.12.0.22
 2. Charge detect pin is used for addressable LED data pin.
 3. RS485 protocols are added (Pylontech, Voltronic, Pace. CAN: Pylontech) (copied from 0.19.12.0.19).
 4. Pylontech CAN protocol is added (opied from 0.19.12.0.19).
+
+HW:54, SW:8.4.0.6.S, CV:146.2.43.0.0
+------------------------------------
+1. Firmware reference is taken from CV:0.19.12.0.22
