@@ -279,3 +279,16 @@
 
 2\. Standard CAN filter is added for generic frame filter.
 
+## HW:54, SW:8.4.0.6.S, CV:146.2.43.0.0
+
+1. Firmware reference is taken from CV:0.19.12.0.22
+2. Total No. of used cells set to 15S from 16S.
+3. POV Fault Threshold set to 53100 mV from 56640 mV.
+4. POV Fault Recovery threshold set to 52500 mV from 56000 mV.
+5. PUV Fault Threshold set to 39750 mV from 42400 mV.
+6. PUV Fault Recovery threshold set to 40500 mV from 43200.
+7. Voltage is set to 539 V from 575 V.
+8. Maximum Cell Voltage set to 51900 mV from 55360 mV.
+9. Minimum Cell Voltage set to 51000 mV from 54400 mV.
+
+
